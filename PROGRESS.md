@@ -25,10 +25,18 @@ Updated after every step. If the session breaks: read this, continue at "NEXT".
 - UI test (headless Chrome, 2 phones) 44/44 incl. Ring button, overlay, tone, Seen/Declined/Answered, ring over decoy sky, Settings Ring test.
 - APK 6.1.0 (versionCode 6100) built + signed with the SAME keystore, permissions/components checked with aapt2.
 
-## NEXT
-1. Build APK 6.1.0 and fix compile errors (gradle log in scratchpad).
-2. Run: server tests, UI test (ui5.cjs incl. ring), then deploy ONLY if all pass: backup, secrets dir on VPS (mount ./secrets:/secrets:ro), rebuild mychat only, git push web, copy APK to release/GalaxyRelax-6.1.0.apk.
-3. Final report (Hinglish) with exact phone tests.
+## DEPLOYED 2026-12-01 (all tests passed first)
+- [x] Backup taken (mychat-2026-12-01-1025), secrets dir on VPS (/docker/mychat/secrets, 700; file 600, read-only mount), only the mychat container rebuilt (FCM: on, tables ok, data intact 959 msgs). n8n/Evolution/Traefik untouched.
+- [x] Web pushed (7bad46d): Pages serves 6.1.0 / galaxy-v9.
+- [x] APK: release/GalaxyRelax-6.1.0.apk (versionCode 6100, same keystore). Firebase credentials checked against Google with a fake token (400 INVALID_ARGUMENT = auth + API OK).
+
+## NEXT (owner)
+1. Install release/GalaxyRelax-6.1.0.apk on both phones (over 6.0.0, same signature), open it, do the in-app setup (Settings -> Set up wake-up calls).
+2. Do the real-phone tests listed in README / final report (locked, screen off, app killed, after reboot).
+3. Back up the keystore folder (lost keystore = no updates).
+
+## Not verifiable here (needs real phones)
+- Real FCM delivery latency (<5 s) on realme / OnePlus, OEM battery killers, full-screen intent on Android 14, tone loudness.
 
 ## Blockers
 - none

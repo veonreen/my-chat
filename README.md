@@ -49,6 +49,11 @@ Ek khufiya **unlock code** type karne par asli chat khulta hai, aur app chhodte 
 - **Auto**: **6 AM se 7 PM Light**, raat ko Dark.
 - Desktop par apna layout: **side rail + ek bada conversation card + profile card** (list pane nahi, kyunki baat sirf ek insaan se hai).
 
+### v6.1 me naya
+- **Ring (wake-up call):** chat ke header me ek **ghanti (bell)** hai. Dabane par doosre phone par **asli call jaisi ring** bajti hai, phone locked ya screen off ho tab bhi. Text hamesha wahi disguise wala: *"🌙 Your star is calling"*. Koi naam ya message nahi jata.
+- **Android app (APK)** ab hai: wahi Galaxy Relax, par ring ke liye zaroori. Web update karne par app dobara install nahi karna padta.
+- **Message alert** bhi ab Android app me FCM se aata hai: *"🌟 A new star is shining"* (koi naam/text nahi).
+
 ### v5.1 me naya
 - Auto-clear ab **1 ghanta** (pehle 30 min). Messages, reactions aur files **3 din baad permanent delete**. Backup sirf **3 din** ke. Chat me upar ek chhoti line batati hai ki messages 3 din baad gayab ho jate hain.
 
@@ -145,7 +150,7 @@ my-chat/
 │  └─ js/  config icons util crypto api emoji fx app chat stealth boot kdf-worker   vendor/ (socket.io, argon2, galaxy3d)
 ├─ server/                ← Backend (VPS par Docker me)
 │  ├─ server.js, backup.js, backup.sh, Dockerfile, docker-compose.yml
-│  ├─ test/ (e2e, push, chpw, react, rekey, session, retention)   tools/ (decrypt-backup.mjs, fresh-start.js)
+│  ├─ test/ (e2e, push, chpw, react, rekey, session, retention, ring)   tools/ (decrypt-backup.mjs, fresh-start.js)
 ├─ tools/galaxy3d/        ← 3D aasmaan ka source + build script
 ├─ backend/               ← PURANA Apps Script backend (reference)
 └─ README.md
@@ -206,6 +211,41 @@ TEST_NODE_MODULES=<puppeteer-core wala folder> node tools/ui-test/ui5.cjs
 ```
 
 ---
+
+## 📱 Android app + Ring (wake-up call)
+
+**Kaise kaam karta hai (simple):** Ring dabate hi aapka server Google ke **FCM** ko ek chhota *data-only* message bhejta hai (sirf ek code, koi naam/text nahi). Doosre phone ka app jaag kar ring bajata hai: **"star" tone** loop me, awaaz **10 second me dheere-dheere tez**, **alarm volume** par (silent mode me bhi bajta hai), zordaar vibration, screen on, **45 second** ya Answer/Decline tak. **Answer** dabane par app khulta hai aur phone ka lock + aapka **unlock code** phir bhi maangta hai. Caller ko dikhta hai: *Ringing → Seen → Answered / Declined / No answer*.
+
+**Limits (abuse guard):** ek insaan **30 second me 1 hi ring** kar sakta hai (server par check), aur ghante me max 20. Ring ka data (kaun, kab) bhi **3 din baad** delete ho jata hai.
+
+**Windows / browser:** tab khula ho to full-screen ringing overlay + loop wali tone. Tab band ho to notification aata hai jo Answer/Decline tak rukta hai (Chrome/Edge chalu hona chahiye; Windows ki limit).
+
+### Phone me ye permissions allow karni hain (app khud step-by-step batata hai)
+Settings → **Set up wake-up calls** (pehli baar apne aap bhi khulta hai):
+1. **Notifications** → Allow
+2. **Full-screen calls** (Android 14+) → "Allow full screen notifications" ON
+3. **Battery** → "Don't optimise" / Unrestricted
+4. **Auto-start / background** (realme, OnePlus, Xiaomi, Vivo, Samsung): app ko background me chalne do. App brand ke hisaab se guide dikhata hai.
+5. Phone ki **Alarm volume** theek rakho (ring isi par bajti hai).
+
+**Ring test:** Settings me *Ring test* button apne hi devices ko ring karta hai, taaki pata chale sab set hai.
+
+### Ye tests apne asli phones par zaroor karo
+1. **Screen on, app khula** → friend Ring kare → heads-up call card (Answer/Decline).
+2. **Phone locked, screen off** → full-screen call screen, tone dheere se tez, vibration.
+3. **App recents se swipe karke band** (force stop **nahi**) → ring aani chahiye.
+4. **Phone restart ke baad** (app kholo mat) → ring aani chahiye.
+5. **Answer** → lock ke baad app khulta hai, aur **unlock code** maangta hai.
+6. **Decline** → ring ruk jati hai, caller ko *Declined* dikhta hai.
+7. **Silent mode** me bhi ring bajni chahiye.
+8. **Message alert:** app band ho, friend message bheje → *"🌟 A new star is shining"*.
+> Dhyan: Settings → Apps se **Force stop** karoge to Android Google ke messages rok deta hai (WhatsApp ke saath bhi yahi hota hai). Phir app ek baar kholna padega.
+
+### Developer notes (Android)
+- Code `native/` me hai (Capacitor 8). Build ke liye **JDK 21** + Android SDK chahiye. Release APK **apni keystore** se sign hota hai, jo **repo ke bahar** rehti hai. **Keystore ka backup rakho: kho gayi to APK update nahi hoga.**
+- Firebase ki `google-services.json` (app ke liye) aur **service account file** (sirf VPS ke liye, read-only mount) repo me **kabhi nahi** jati; dono `.gitignore` me hain.
+- Server me FCM ka sender `server/fcm.js` hai (koi extra library nahi). Test: `node test/ring.js` (Google ka mock use karta hai).
+- Tone dobara banani ho: `node tools/make-ringtone.cjs out.wav`.
 
 ## ❓ Dikkat aaye to
 

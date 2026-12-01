@@ -1,0 +1,17 @@
+{
+  "appId": "com.galaxyrelax.app",
+  "appName": "Galaxy Relax",
+  "webDir": "www",
+  "server": {
+    "url": "https://veonreen.github.io/my-chat/",
+    "errorPath": "offline.html",
+    "androidScheme": "https",
+    "allowNavigation": ["veonreen.github.io", "chat.srv1898582.hstgr.cloud"]
+  },
+  "android": {
+    "backgroundColor": "#FBF7F2",
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": false,
+    "loggingBehavior": "none"
+  }
+}

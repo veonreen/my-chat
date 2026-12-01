@@ -332,16 +332,21 @@
     if (!document.hidden && S.exp && Date.now() >= S.exp) forceLogout('A new day has started. Please log in again.');
   });
 
-  // ================= 30-minute clearing (this device only) =================
-  // A message that has been SEEN is removed from this phone 30 minutes later: mine count from when the other person saw it (blue
+  // ================= 1-hour clearing (this device only) + 3-day permanent delete =================
+  // A message that has been SEEN is removed from this phone 1 hour later: mine count from when the other person saw it (blue
   // tick, server sAt), theirs from when I saw it. Unseen messages never clear. "Removed" means gone from the screen and from
   // memory (decrypted text, thumbnails, picture URLs, audio); the server keeps everything, and typing the unlock code again
-  // brings it all back with a fresh 30 minutes.
-  const CLEAR_MS = 30 * 60 * 1000;
+  // brings it all back with a fresh hour.
+  // On top of that every message is gone for good 3 days after it was sent (the server deletes it, seen or not; see cleanup() in
+  // server.js). Here the same limit is applied on the phone, so nothing older than 3 days can stay on screen or in memory.
+  const CLEAR_MS = 60 * 60 * 1000;
+  const MAX_AGE_MS = 3 * 24 * 60 * 60 * 1000;
   const expiryOf = (m) => {
-    if (m.status !== 2 || m.pending || m.failed || m.uploading) return 0;
-    const base = Math.max(m.sAt || 0, m._shown || 0);
-    return base ? base + CLEAR_MS : 0;
+    if (m.pending || m.failed || m.uploading) return 0;
+    const hard = m.ts ? m.ts + MAX_AGE_MS : 0;
+    let soft = 0;
+    if (m.status === 2) { const base = Math.max(m.sAt || 0, m._shown || 0); soft = base ? base + CLEAR_MS : 0; }
+    return soft && hard ? Math.min(soft, hard) : (soft || hard);
   };
   function freeMsg(m) {
     if (m._blob) { try { URL.revokeObjectURL(m._blob); } catch (e) { /* ignore */ } m._blob = null; }
@@ -359,10 +364,13 @@
     if (MC.ui && MC.ui.forget) MC.ui.forget(m.id);
   }
   let purging = false, purgeT = 0;
-  async function purgeExpired() {
+  async function purgeExpired(before) {             // before = (optional) server says: everything sent before this time is deleted now
     if (!S.running || purging || document.querySelector('.lightbox')) return;
     const now = Date.now(), gone = [];
-    for (const m of S.byId.values()) { const e = expiryOf(m); if (e && now >= e) gone.push(m); }
+    for (const m of S.byId.values()) {
+      const e = expiryOf(m);
+      if ((e && now >= e) || (typeof before === 'number' && m.ts && m.ts < before && !m.pending && !m.failed && !m.uploading)) gone.push(m);
+    }
     if (!gone.length) return;
     purging = true;
     try {
@@ -372,7 +380,7 @@
       refreshUI();
     } finally { purging = false; }
   }
-  /** The unlock code was just typed (or re-typed): bring back what was cleared, and start a fresh 30 minutes for everything shown. */
+  /** The unlock code was just typed (or re-typed): bring back what was cleared, and start a fresh hour for everything shown. */
   async function freshStart() {
     if (S.dirty) {
       try {
@@ -468,6 +476,7 @@
       typingTimers[d.from] = setTimeout(() => { if (S.peers[d.from]) S.peers[d.from].typingTo = ''; if (MC.ui) { MC.ui.updateStatus(); MC.ui.presenceChanged(); } }, 4500);
       if (MC.ui) { MC.ui.updateStatus(); MC.ui.presenceChanged(); }
     });
+    api.on('purge', (d) => { if (d && typeof d.before === 'number') purgeExpired(d.before); });   // server just deleted everything older than 3 days
     api.on('pv', (d) => { if (S.running && d && d.pv !== S.pv) { S.pv = d.pv; refreshUsers(); } });
     api.on('state', (ok) => { if (MC.ui && MC.ui.setConn) MC.ui.setConn(ok); });
     api.on('reconnected', () => { catchUp(); });

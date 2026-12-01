@@ -19,7 +19,7 @@ const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
   const srv = spawn(process.execPath, ['server.js'], { cwd: path.join(ROOT, 'server'), env: { ...process.env, PORT: API_PORT, DATA_DIR: data, ALLOWED_ORIGINS: `http://127.0.0.1:${WEB_PORT}` }, stdio: ['ignore', 'inherit', 'inherit'] });
   const web = http.createServer((q, s) => {
     let p = decodeURIComponent(q.url.split('?')[0]); if (p === '/') p = '/index.html';
-    if (p === '/js/config.js') { s.setHeader('Content-Type', 'text/javascript'); return s.end(`window.MYCHAT_API="http://127.0.0.1:${API_PORT}";window.MYCHAT_VERSION="5.0.0";`); }
+    if (p === '/js/config.js') { s.setHeader('Content-Type', 'text/javascript'); return s.end(`window.MYCHAT_API="http://127.0.0.1:${API_PORT}";window.MYCHAT_VERSION="5.1.0";`); }
     const f = path.join(ROOT, 'docs', p);
     if (!f.startsWith(path.join(ROOT, 'docs')) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { s.statusCode = 404; return s.end('nf'); }
     s.setHeader('Content-Type', MIME[path.extname(f)] || 'application/octet-stream'); s.setHeader('Service-Worker-Allowed', '/'); fs.createReadStream(f).pipe(s);
@@ -91,7 +91,7 @@ const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
     console.log('   (typing + Argon2 + warp took ' + warpMs + ' ms in this slow software renderer)');
     await sleep(500);
 
-    // ---------- conversation, ticks, then the 30 minute clearing ----------
+    // ---------- conversation, ticks, then the 1 hour clearing + 3 day limit ----------
     await wf(a, () => MC.S.users.size === 2 && MC.S.current, 20000);
     await a.type('#input', 'hello from A'); await a.click('#btn-send');
     await wf(b, () => [...MC.S.byId.values()].some((m) => m.t === 'hello from A'), 20000);
@@ -103,11 +103,16 @@ const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
     // nothing is cleared yet (only seconds have passed)
     await a.evaluate(() => MC.core.purgeExpired()); await sleep(300);
     t('fresh messages are not cleared', await a.evaluate(() => MC.S.byId.size === 2 && document.querySelectorAll('.row').length === 2));
-    // 31 minutes later: sent one counts from the other person seeing it, received one from me seeing it
+    t('the chat shows "Messages disappear 3 days after sending"', await a.evaluate(() => { const n = document.querySelector('.ch-note'); return !!n && n.offsetParent !== null && n.textContent.trim() === 'Messages disappear 3 days after sending'; }));
+    // 31 minutes later: nothing is cleared yet (the clearing is 1 hour now, it used to be 30 minutes)
     await a.evaluate(() => { for (const m of MC.S.byId.values()) { m.sAt -= 31 * 60000; m._shown -= 31 * 60000; } });
+    await a.evaluate(() => MC.core.purgeExpired()); await sleep(500);
+    t('after 31 minutes the messages are still there', await a.evaluate(() => MC.S.byId.size === 2 && document.querySelectorAll('.row').length === 2));
+    // 61 minutes later: sent one counts from the other person seeing it, received one from me seeing it
+    await a.evaluate(() => { for (const m of MC.S.byId.values()) { m.sAt -= 30 * 60000; m._shown -= 30 * 60000; } });
     await a.evaluate(() => MC.core.purgeExpired()); await sleep(900);
     const cl = await a.evaluate(() => ({ n: MC.S.byId.size, rows: document.querySelectorAll('.row').length, pill: !!document.querySelector('.safe-pill'), text: document.body.innerText.includes('hello from A') || document.body.innerText.includes('reply from B'), tomb: MC.S.cleared.size }));
-    t('after 30 min both seen messages leave the screen and memory', cl.n === 0 && cl.rows === 0 && !cl.text && cl.tomb === 2, cl);
+    t('after 1 hour both seen messages leave the screen and memory', cl.n === 0 && cl.rows === 0 && !cl.text && cl.tomb === 2, cl);
     t('the "safe on the server" pill shows', cl.pill);
     await a.screenshot({ path: path.join(OUT, 'a-chat-cleared.png') });
     // a late reaction/update for a cleared message must not bring it back
@@ -125,6 +130,16 @@ const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
     const back = await a.evaluate(() => ({ n: MC.S.byId.size, rows: document.querySelectorAll('.row').length, pill: !!document.querySelector('.safe-pill'), texts: [...MC.S.byId.values()].map((m) => m.t).sort() }));
     t('unlock again: everything is back from the server', back.n === 3 && back.rows === 3 && !back.pill && back.texts.join('|') === 'hello from A|reply from B|unseen one', back);
     await a.screenshot({ path: path.join(OUT, 'a-chat-back.png') });
+    // 3-day limit: a message older than 3 days leaves the phone for good, seen or not (the server deletes it too)
+    await a.evaluate(() => { const m = [...MC.S.byId.values()].find((x) => x.t === 'unseen one'); m.ts -= 3 * 86400000 + 60000; });
+    await a.evaluate(() => MC.core.purgeExpired()); await sleep(900);
+    t('a message older than 3 days is removed from the phone', await a.evaluate(() => MC.S.byId.size === 2 && ![...MC.S.byId.values()].some((m) => m.t === 'unseen one')));
+    await a.evaluate(() => MC.stealth.hide('away')); await unlock(a); await sleep(700);   // (this test server still has it, so it comes back)
+    // the server says "everything before this time is deleted": the phone drops it at once
+    const cut = await a.evaluate(() => { const l = [...MC.S.byId.values()].sort((x, y) => x.ts - y.ts); return l[l.length - 1].ts; });
+    await a.evaluate((c) => MC.core.purgeExpired(c), cut); await sleep(900);
+    t('the server purge event removes everything older than its cutoff', await a.evaluate(() => MC.S.byId.size === 1), await a.evaluate(() => MC.S.byId.size));
+    await a.evaluate(() => MC.stealth.hide('away')); await unlock(a); await sleep(700);
 
     // ---------- jump to latest ----------
     await a.evaluate(async () => { for (let i = 0; i < 28; i++) MC.core.sendText('filler message number ' + i + ' to make the list long'); });

@@ -49,13 +49,17 @@ Ek khufiya **unlock code** type karne par asli chat khulta hai, aur app chhodte 
 - **Auto**: **6 AM se 7 PM Light**, raat ko Dark.
 - Desktop par apna layout: **side rail + ek bada conversation card + profile card** (list pane nahi, kyunki baat sirf ek insaan se hai).
 
+### v5.1 me naya
+- Auto-clear ab **1 ghanta** (pehle 30 min). Messages, reactions aur files **3 din baad permanent delete**. Backup sirf **3 din** ke. Chat me upar ek chhoti line batati hai ki messages 3 din baad gayab ho jate hain.
+
 ### v5 me naya
 - **Aasmaan (approved animation):** 4 asli planets (chhalle wala gas giant, samundar wala planet + chaand, craters wala patthar, barfeela chhota planet), door ke dhundhle planets, taare, shooting stars. **60 fps target**: phone slow ho to resolution aur effects **apne aap** halke ho jate hain, jagah milte hi wapas badh jate hain. **Phone tilt karo** to aasmaan halka sa ghoomta hai (parallax).
 - **Ivory Rose Luxury** default theme (Light) aur gehra Dark theme. Dono me text aur bubbles ka contrast badhaya gaya hai.
 - **Composer upar:** message box thoda upar uthaya, neeche ki patli line aur typing ke time ki outline hata di.
 - **Jump to latest:** purane messages padhte waqt neeche ek chhota ⬇ button aata hai, dabate hi latest par chala jata hai.
 - **Right panel (desktop):** photos na hon to "No shared photos yet".
-- **30 minute auto-clear (sirf device se):** jo message **seen** ho chuka hai, wo seen hone ke **30 minute baad** is phone ki screen aur memory se hat jata hai. Unseen message kabhi nahi hatta. **Server par sab safe rehta hai**, code dobara type karte hi sab wapas aa jata hai (naye 30 minute ke saath).
+- **1 ghante ka auto-clear (sirf device se):** jo message **seen** ho chuka hai, wo seen hone ke **1 ghante baad** is phone ki screen aur memory se hat jata hai. Unseen message is rule se nahi hatta. **Server par safe rehta hai**, code dobara type karte hi wapas aa jata hai (naye 1 ghante ke saath).
+- **3 din baad hamesha ke liye delete (v5.1):** har message, reaction, photo aur file bhejne ke **3 din baad** server ke database, VPS ki files aur dono phones se **permanent** hat jati hai (seen ho ya na ho). Server par har ghante ek cleanup job chalti hai: pehle data zero se overwrite hota hai (`secure_delete`), phir `VACUUM` se database file nayi banti hai, taaki purane message ka koi nishan na bache. Chat ke upar likha rehta hai: *Messages disappear 3 days after sending*. **Dhyan:** delete hone ke baad wapas nahi aata.
 
 ### Mazedaar chat
 - Naya message **pop/bounce** ke saath, bhejte waqt **whoosh** sound.
@@ -95,7 +99,7 @@ Ek khufiya **unlock code** type karne par asli chat khulta hai, aur app chhodte 
 - **UFW firewall:** ports 22, 80, 443. **SSH:** sirf key, root/password login band. **Fail2ban**, **automatic security updates**.
 - **Node app non-root**, **Docker**: read-only filesystem, capabilities band, memory limit 512 MB, koi port internet par expose nahi (sirf Traefik se HTTPS).
 - **Rate limit:** login (20 / 10 min / IP), signup (8 / ghanta / IP), username lockout (8 galat => 10 min). CORS sirf `https://veonreen.github.io`.
-- **Daily encrypted backup:** roz 03:00 IST, `age` (public-key) se encrypt, 14 din. **Private key sirf owner ke PC par** (`C:\Users\<aap>\mychat-backup-private-key.txt`).
+- **Daily encrypted backup:** roz 03:00 IST, `age` (public-key) se encrypt, sirf **aakhri 3 din** ke backup rakhe jate hain (pehle 14 din the). Ek message server se 3 din baad hat'ta hai, aur backup 3 din tak rehta hai, isliye sabse bura case: kisi message ka nishan sirf backup me lagbhag **6 din** tak reh sakta hai (wo bhi encrypted, key sirf aapke PC par). **Private key sirf owner ke PC par** (`C:\Users\<aap>\mychat-backup-private-key.txt`).
 - **v4 fresh start ke purane backups** (jo purane messages rakhte hain) naye system ke test hone ke **7 din baad apne aap delete** ho jate hain (`/etc/cron.d/mychat-purge-prev4`).
 
 ---
@@ -141,7 +145,7 @@ my-chat/
 │  └─ js/  config icons util crypto api emoji fx app chat stealth boot kdf-worker   vendor/ (socket.io, argon2, galaxy3d)
 ├─ server/                ← Backend (VPS par Docker me)
 │  ├─ server.js, backup.js, backup.sh, Dockerfile, docker-compose.yml
-│  ├─ test/ (e2e, push, chpw, react, rekey, session)   tools/ (decrypt-backup.mjs, fresh-start.js)
+│  ├─ test/ (e2e, push, chpw, react, rekey, session, retention)   tools/ (decrypt-backup.mjs, fresh-start.js)
 ├─ tools/galaxy3d/        ← 3D aasmaan ka source + build script
 ├─ backend/               ← PURANA Apps Script backend (reference)
 └─ README.md
@@ -213,7 +217,7 @@ TEST_NODE_MODULES=<puppeteer-core wala folder> node tools/ui-test/ui5.cjs
 | Chat me "Could not be decrypted" | Us phone par purana code/key chal rahi hai. Lock karo, login karo, naya code type karo |
 | Dusre phone ne code badla | Aapka phone lock ho jata hai. Login karke **naya code** type karo (dusre se pucho) |
 | Login screen aa gaya | v5 me login raat 12 baje (IST) khatam hota hai. Din me ek baar login karo, baaki din seedha aasmaan |
-| Purane messages screen se gayab | 30 minute auto-clear (seen ke baad). Server par safe hain, code dobara type karo |
+| Purane messages screen se gayab | 1 ghante ka auto-clear (seen ke baad): code dobara type karo. Agar message **3 din se purana** hai to wo permanent delete ho chuka hai, wapas nahi aayega |
 | Dono phones par purana version | Settings ke neeche "Galaxy Relax v..." (abhi 5.0.0). App band karke kholo |
 | App band hone par notification nahi | Settings → Notifications on? iPhone par pehle "Add to Home Screen" |
 | "This galaxy already has two explorers" | Limit 2 users (`MAX_USERS` in `server/server.js`) |

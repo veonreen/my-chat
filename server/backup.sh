@@ -6,7 +6,9 @@ set -euo pipefail
 RECIPIENT="age1ldau7cqnxfq2luecuxakl7dzaaw4n5sxs4l0k49hm66fpqqyjeqq0tmwcr"
 APP=/docker/mychat
 OUT=$APP/backups
-KEEP_DAYS=14
+# v5.1: only the last 3 daily backups are kept (messages are deleted after 3 days, old backups must not keep them alive).
+# 4200 min = 70 h: with one backup a day this keeps exactly today + the 2 before it.
+KEEP_MIN=4200
 TS=$(date +%F-%H%M)
 
 umask 077
@@ -15,5 +17,5 @@ docker exec mychat node backup.js "/data/backups/snap-$TS.db"
 tar -C "$APP/data" -cf - "backups/snap-$TS.db" files | gzip -9 | age -r "$RECIPIENT" -o "$OUT/mychat-$TS.tar.gz.age"
 rm -f "$APP/data/backups/snap-$TS.db"
 chown -R mychat:mychat "$OUT"
-find "$OUT" -name 'mychat-*.tar.gz.age' -mtime +"$KEEP_DAYS" -delete
+find "$OUT" -name 'mychat-*.tar.gz.age' -mmin +"$KEEP_MIN" -delete
 echo "$(date -Is) backup ok: $OUT/mychat-$TS.tar.gz.age ($(du -h "$OUT/mychat-$TS.tar.gz.age" | cut -f1))"

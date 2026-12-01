@@ -28,6 +28,7 @@ const IST_MS = 5.5 * 3600000;
 const sessionEnd = (now) => Math.floor((now + IST_MS) / 86400000) * 86400000 + 86400000 - IST_MS;
 const MAX_SESSIONS = 5;                 // ek user ke max itne active session (naye aane par sabse purane hat'te hain)
 const EDIT_WINDOW_MS = 15 * 60 * 1000;
+const RETENTION_MS = Number(process.env.RETENTION_MS) || 3 * 24 * 3600 * 1000;   // v5.1: messages, reactions and files are deleted for good this long after sending
 const MAX_UPLOAD_B64 = 9000000;
 const MAX_PAYLOAD = 45000;
 const LOGIN_MAX_FAILS = 8, LOGIN_LOCK_MS = 10 * 60 * 1000;
@@ -579,9 +580,58 @@ io.on('connection', (socket) => {
 setInterval(() => { try { q.purgeSessions.run(Date.now()); } catch (e) { /* ignore */ } }, 6 * 3600 * 1000).unref();
 process.on('unhandledRejection', (e) => console.error('unhandledRejection', e));
 
+// ====== v5.1: permanent delete ======
+// Every message (with its reactions: they live in the same row) and every file/photo is deleted for good RETENTION_MS after it was
+// sent: DB row, file on disk, and any trace in the SQLite file (secure_delete zero-fills freed pages, then checkpoint + VACUUM).
+// Both phones also drop it from memory (client does the same maths; the 'purge' event makes connected ones do it right now).
+db.pragma('secure_delete = ON');
+function shredFile(p) {                         // overwrite with zeros, then unlink (files are ciphertext anyway: belt and braces)
+  try {
+    const fd = fs.openSync(p, 'r+'); const size = fs.fstatSync(fd).size;
+    const z = Buffer.alloc(64 * 1024); for (let off = 0; off < size; off += z.length) fs.writeSync(fd, z, 0, Math.min(z.length, size - off), off);
+    fs.fsyncSync(fd); fs.closeSync(fd);
+  } catch (e) { /* missing or unreadable: just try to remove it */ }
+  try { fs.unlinkSync(p); } catch (e) { /* already gone */ }
+}
+let cleaning = false;
+function cleanup(now = Date.now()) {
+  if (cleaning) return { msgs: 0, files: 0, skipped: true };
+  cleaning = true;
+  try {
+    const cutoff = now - RETENTION_MS;
+    const ids = new Set(db.prepare('SELECT fileId FROM files WHERE ts<?').all(cutoff).map((r) => r.fileId));
+    for (const r of db.prepare("SELECT fileId FROM messages WHERE ts<? AND fileId<>''").all(cutoff)) ids.add(r.fileId);
+    let msgs = 0;
+    db.transaction(() => {
+      msgs = db.prepare('DELETE FROM messages WHERE ts<?').run(cutoff).changes;
+      for (const id of ids) q.delFile.run(id);
+    })();
+    const dir = path.join(DATA_DIR, 'files');
+    let files = 0;
+    for (const id of ids) { for (const name of [id, id + '.rk']) if (fs.existsSync(path.join(dir, name))) { shredFile(path.join(dir, name)); files++; } }
+    // stray files (upload never linked, or a half-finished code change) that are older than the limit
+    const known = new Set(q.allFiles.all().map((r) => r.fileId));
+    for (const name of fs.readdirSync(dir)) {
+      const p = path.join(dir, name);
+      if (known.has(name.replace(/\.rk$/, ''))) continue;
+      try { if (fs.statSync(p).mtimeMs < cutoff) { shredFile(p); files++; } } catch (e) { /* ignore */ }
+    }
+    if (msgs || files) {
+      db.pragma('wal_checkpoint(TRUNCATE)'); db.exec('VACUUM'); db.pragma('wal_checkpoint(TRUNCATE)');
+      for (const uid of uidList()) emitTo(uid, 'purge', { before: cutoff });
+      console.log(`cleanup: removed ${msgs} messages and ${files} files older than ${Math.round(RETENTION_MS / 3600000)} h`);
+    }
+    return { msgs, files };
+  } catch (e) { console.error('cleanup failed', e && e.stack || e); return { msgs: 0, files: 0, error: true }; }
+  finally { cleaning = false; }
+}
+
 if (require.main === module) {
-  server.listen(PORT, '0.0.0.0', () => console.log(`Galaxy Relax v5 listening on :${PORT}  data=${DATA_DIR}  origins=${ORIGINS.join(',')}`));
+  const every = Number(process.env.CLEANUP_EVERY_MS) || 3600 * 1000;
+  setInterval(cleanup, every).unref();
+  setTimeout(cleanup, Math.min(20000, every)).unref();       // also shortly after every start
+  server.listen(PORT, '0.0.0.0', () => console.log(`Galaxy Relax v5.1 listening on :${PORT}  data=${DATA_DIR}  origins=${ORIGINS.join(',')}`));
   const stop = () => { io.close(); server.close(); try { db.close(); } catch (e) { /* ignore */ } process.exit(0); };
   process.on('SIGTERM', stop); process.on('SIGINT', stop);
 }
-module.exports = { app, server, io, db };
+module.exports = { app, server, io, db, cleanup };

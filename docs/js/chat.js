@@ -1050,7 +1050,7 @@
       btn('key', 'Change secret code', 'The code you type in the “Name your planet” box. It is also the encryption key.', () => openChangeCode()),
       h('div', { class: 'set-sec' }, 'Security'),
       h('div', { class: 'muted small pad' }, 'You log in once a day: the login lasts until midnight. The chat hides itself whenever you leave the app, and the unlock code is asked again every time. It is never stored on this device.'),
-      h('div', { class: 'muted small pad' }, 'Messages that have been seen disappear from this phone 30 minutes later. They stay safe on the server and come back when you type the unlock code.'),
+      h('div', { class: 'muted small pad' }, 'Messages that have been seen disappear from this phone 1 hour later. They stay safe on the server and come back when you type the unlock code. Every message, reaction and photo is deleted for good 3 days after it was sent, from the server and from both phones.'),
       btn('lock', 'Lock now', 'Forgets the unlock code. Alerts keep working', () => core.lockNow()),
       btn('edit', 'Change password', 'Your login password only. The unlock code stays the same.', () => openChangePassword()),
     ];

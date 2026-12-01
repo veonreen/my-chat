@@ -608,3 +608,50 @@ mark { background: var(--hl); color: inherit; border-radius: 3px; padding: 0 1px
 .rail-btn { position: relative; }
 .rail-btn .ri { display: block; line-height: 0; }
 @media (max-width: 767px) { .rail-btn .rl { display: none; } }   /* labels only on the desktop rail */
+
+/* ================= v6.1 Ring (wake-up call) ================= */
+.ring-btn-h { position: relative; }
+.ring-btn-h.cool { opacity: .55; }
+.ring-btn-h .cd { position: absolute; right: 2px; bottom: 2px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 9px; background: var(--ink); color: var(--bg); font: 700 10px/16px var(--body); text-align: center; }
+.ring-status { flex: none; align-self: center; margin: 4px 0 2px; padding: 4px 14px; border-radius: 999px; font: 600 12.5px/1.4 var(--body); color: var(--ink); background: rgba(183, 110, 121, .14); box-shadow: inset 0 0 0 1px var(--line); }
+.ring-status[data-kind="ringing"], .ring-status[data-kind="seen"] { animation: ringpulse 1.6s ease-in-out infinite; }
+.ring-status[data-kind="answered"] { background: rgba(60, 170, 110, .16); }
+.ring-status[data-kind="declined"], .ring-status[data-kind="missed"] { background: rgba(150, 120, 110, .16); color: var(--mute2); }
+@keyframes ringpulse { 50% { opacity: .55; } }
+
+.ring-ov { position: fixed; inset: 0; z-index: 99999; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: calc(24px + env(safe-area-inset-top)) 24px calc(40px + env(safe-area-inset-bottom)); color: #F4EFE6; text-align: center;
+  background: radial-gradient(120% 80% at 50% 28%, #243a63 0%, #131937 55%, #090c1c 100%); opacity: 0; transition: opacity .25s ease; user-select: none; -webkit-user-select: none; }
+.ring-ov.on { opacity: 1; }
+.ring-orb { position: relative; width: 132px; height: 132px; border-radius: 50%; display: grid; place-items: center; margin-bottom: 14px; background: radial-gradient(circle at 35% 30%, #ffffff40, transparent 45%), linear-gradient(135deg, #2fb6a6, #c9a55c); box-shadow: 0 0 70px #2fb6a680; }
+.ring-ic .ic, .ring-ic svg { width: 54px; height: 54px; stroke: #fff; stroke-width: 1.7; animation: ringshake 1.1s ease-in-out infinite; transform-origin: 50% 8%; }
+.ring-wave { position: absolute; inset: 0; border-radius: 50%; border: 2px solid #ffffff90; animation: ringwave 2s ease-out infinite; }
+.ring-wave.w2 { animation-delay: 1s; }
+@keyframes ringwave { from { transform: scale(1); opacity: .9; } to { transform: scale(2.1); opacity: 0; } }
+@keyframes ringshake { 0%, 100% { transform: rotate(0); } 15% { transform: rotate(14deg); } 30% { transform: rotate(-12deg); } 45% { transform: rotate(9deg); } 60% { transform: rotate(-6deg); } 75% { transform: rotate(0); } }
+.ring-title { font: 600 26px/1.2 var(--head); letter-spacing: -.01em; }
+.ring-sub { font: 400 15px/1.4 var(--body); color: #cfd3e6; }
+.ring-btns { display: flex; gap: 44px; margin-top: 34px; }
+.ring-btn { display: flex; flex-direction: column; align-items: center; gap: 8px; color: #fff; font: 600 14px var(--body); }
+.ring-btn .ic, .ring-btn svg { width: 30px; height: 30px; stroke: #fff; }
+.ring-btn > span { width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; }
+.ring-btn.decline > span { background: #d0453f; box-shadow: 0 8px 26px #d0453f66; }
+.ring-btn.answer > span { background: #34b36a; box-shadow: 0 8px 26px #34b36a66; animation: ringbounce 1.2s ease-in-out infinite; }
+.ring-btn:active > span { transform: scale(.94); }
+@keyframes ringbounce { 50% { transform: scale(1.08); } }
+@media (prefers-reduced-motion: reduce) { .ring-ic svg, .ring-wave, .ring-btn.answer > span, .ring-status { animation: none !important; } }
+
+.ring-setup { position: fixed; inset: 0; z-index: 9990; display: flex; align-items: flex-end; justify-content: center; background: rgba(10, 10, 20, .5); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.rs-card { width: min(100%, 520px); max-height: 92vh; overflow: auto; background: var(--bg); color: var(--ink); border-radius: 22px 22px 0 0; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); box-shadow: 0 -10px 40px #0004; }
+@media (min-width: 768px) { .ring-setup { align-items: center; } .rs-card { border-radius: 22px; } }
+.rs-head { display: flex; align-items: center; gap: 10px; font: 600 18px var(--head); }
+.rs-head .ic { width: 22px; height: 22px; }
+.rs-lead { margin: 8px 2px 12px; }
+.rs-step { display: flex; align-items: center; gap: 12px; padding: 12px 6px; border-top: 1px solid var(--line); }
+.rs-n { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font: 700 13px var(--body); background: rgba(183, 110, 121, .16); }
+.rs-step.ok .rs-n { background: rgba(60, 170, 110, .2); color: #2c8a56; }
+.rs-t { flex: 1; min-width: 0; }
+.rs-t b { font-weight: 600; }
+.rs-fix, .rs-test, .rs-close { border-radius: 999px; padding: 9px 16px; font: 600 13.5px var(--body); background: linear-gradient(135deg, var(--gold-d, #b76e79), #c9a55c); color: #fff; }
+.rs-done { font: 600 13px var(--body); color: #2c8a56; }
+.rs-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 12px; }
+.rs-test { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1px var(--line2); }

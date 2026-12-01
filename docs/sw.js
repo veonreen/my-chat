@@ -1,9 +1,10 @@
 /* Galaxy Relax service worker: app shell cache (opens offline) + the quiet "new star" alert. */
-const CACHE = 'galaxy-v8';   // change this with every release => old cache is deleted and both phones get the new version
+const CACHE = 'galaxy-v9';
+try { self.window = self; importScripts('js/config.js'); } catch (e) { /* offline at install: ring replies are skipped until the next start */ }   // gives self.MYCHAT_API   // change this with every release => old cache is deleted and both phones get the new version
 const SHELL = [
   './', 'index.html', 'css/style.css', 'manifest.webmanifest',
   'js/config.js', 'js/icons.js', 'js/util.js', 'js/crypto.js', 'js/vendor/socket.io.min.js', 'js/api.js', 'js/emoji.js', 'js/fx.js',
-  'js/app.js', 'js/chat.js', 'js/stealth.js', 'js/boot.js', 'js/kdf-worker.js', 'js/vendor/argon2.js', 'js/vendor/galaxy3d.js',
+  'js/app.js', 'js/chat.js', 'js/ring.js', 'js/stealth.js', 'js/boot.js', 'js/kdf-worker.js', 'js/vendor/argon2.js', 'js/vendor/galaxy3d.js',
   'fonts/sora.woff2', 'fonts/manrope.woff2',
   'icons/logo.svg', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
@@ -29,7 +30,33 @@ self.addEventListener('fetch', (e) => {
 
 // Web Push. Stealth: whatever the server sends, the alert text is ALWAYS the same. No sender, no message text, no "chat".
 // While the app is on screen (hash #u = logged in) nothing is shown: the decoy sky's star glows instead.
+// ----- Ring (wake-up call) when no tab is open: a notification that stays until you answer or decline. -----
+const RING_TXT = '🌙 Your star is calling';
+const ringAck = (ack, state) => (self.MYCHAT_API && /^[a-f0-9]{32}$/.test(ack || '')
+  ? fetch(self.MYCHAT_API + '/api', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ action: 'ringack', ack, state }) }).catch(() => {})
+  : Promise.resolve());
+const anyVisible = () => self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((l) => l.some((c) => c.visibilityState === 'visible' && /#u$/.test(c.url)));
+async function onRing(d) {
+  if (await anyVisible()) return;                             // an open tab shows its own full-screen ringing (socket)
+  await ringAck(d.a, 'seen');
+  return self.registration.showNotification('Galaxy Relax', {
+    body: RING_TXT, tag: 'ring', renotify: true, requireInteraction: true, vibrate: [500, 200, 500, 200, 500, 200, 900],
+    icon: 'icons/icon-192.png', badge: 'icons/icon-192.png',
+    actions: [{ action: 'answer', title: 'Answer' }, { action: 'decline', title: 'Decline' }],
+    data: { t: 'ring', id: d.i, ack: d.a, ts: Date.now() },
+  });
+}
+async function onRingEnd(d) {
+  (await self.registration.getNotifications({ tag: 'ring' })).forEach((n) => n.close());
+  if (d.m) return self.registration.showNotification('Galaxy Relax', { body: '🌙 Your star called', tag: 'ring-end', silent: true, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png' });
+  await self.registration.showNotification('Galaxy Relax', { body: RING_TXT, tag: 'ring-end', silent: true });     // browsers require a visible alert per push: show it and drop it at once
+  await new Promise((r) => setTimeout(r, 400));
+  (await self.registration.getNotifications({ tag: 'ring-end' })).forEach((n) => n.close());
+}
 self.addEventListener('push', (e) => {
+  let d = {}; try { d = e.data ? e.data.json() : {}; } catch (err) { d = {}; }
+  if (d.t === 'ring') return e.waitUntil(onRing(d));
+  if (d.t === 'x') return e.waitUntil(onRingEnd(d));
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
     if (list.some((c) => c.visibilityState === 'visible' && /#u$/.test(c.url))) return;
     return self.registration.showNotification('Galaxy Relax', {
@@ -41,7 +68,17 @@ self.addEventListener('push', (e) => {
 });
 // Tapping the alert only brings the app forward. It never opens the private area: you still type the secret code.
 self.addEventListener('notificationclick', (e) => {
-  e.notification.close();
+  const n = e.notification; n.close();
+  const openApp = () => self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+    for (const c of list) { if ('focus' in c) return c.focus(); }
+    return self.clients.openWindow('./');
+  });
+  if (n.tag === 'ring') {                                      // Decline stops it; Answer (or a tap on the card) answers and opens the app (code still needed)
+    const dd = n.data || {};
+    if (e.action === 'decline') return e.waitUntil(ringAck(dd.ack, 'declined'));
+    return e.waitUntil(ringAck(dd.ack, 'answered').then(openApp));
+  }
+  if (n.tag === 'ring-end') return e.waitUntil(openApp());
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
     for (const c of list) { if ('focus' in c) return c.focus(); }
     return self.clients.openWindow('./');

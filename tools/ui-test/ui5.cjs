@@ -16,10 +16,10 @@ const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
 
 (async () => {
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'mychat-ui5-'));
-  const srv = spawn(process.execPath, ['server.js'], { cwd: path.join(ROOT, 'server'), env: { ...process.env, PORT: API_PORT, DATA_DIR: data, ALLOWED_ORIGINS: `http://127.0.0.1:${WEB_PORT}` }, stdio: ['ignore', 'inherit', 'inherit'] });
+  const srv = spawn(process.execPath, ['server.js'], { cwd: path.join(ROOT, 'server'), env: { ...process.env, PORT: API_PORT, DATA_DIR: data, RING_COOLDOWN_MS: '1500', ALLOWED_ORIGINS: `http://127.0.0.1:${WEB_PORT}` }, stdio: ['ignore', 'inherit', 'inherit'] });
   const web = http.createServer((q, s) => {
     let p = decodeURIComponent(q.url.split('?')[0]); if (p === '/') p = '/index.html';
-    if (p === '/js/config.js') { s.setHeader('Content-Type', 'text/javascript'); return s.end(`window.MYCHAT_API="http://127.0.0.1:${API_PORT}";window.MYCHAT_VERSION="5.1.0";`); }
+    if (p === '/js/config.js') { s.setHeader('Content-Type', 'text/javascript'); return s.end(`window.MYCHAT_API="http://127.0.0.1:${API_PORT}";window.MYCHAT_VERSION="6.1.0";`); }
     const f = path.join(ROOT, 'docs', p);
     if (!f.startsWith(path.join(ROOT, 'docs')) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { s.statusCode = 404; return s.end('nf'); }
     s.setHeader('Content-Type', MIME[path.extname(f)] || 'application/octet-stream'); s.setHeader('Service-Worker-Allowed', '/'); fs.createReadStream(f).pipe(s);
@@ -140,6 +140,43 @@ const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
     await a.evaluate((c) => MC.core.purgeExpired(c), cut); await sleep(900);
     t('the server purge event removes everything older than its cutoff', await a.evaluate(() => MC.S.byId.size === 1), await a.evaluate(() => MC.S.byId.size));
     await a.evaluate(() => MC.stealth.hide('away')); await unlock(a); await sleep(700);
+
+    // ---------- Ring (wake-up call) ----------
+    t('the chat header has a Ring (bell) button', await a.evaluate(() => { const x = document.getElementById('btn-ring'); return !!x && x.offsetParent !== null && !!x.querySelector('svg'); }));
+    await a.click('#btn-ring');
+    await wf(b, () => !!document.getElementById('ring-ov'), 10000);
+    t('B (in the chat) gets the full-screen ringing overlay with the disguised text', await b.evaluate(() => { const o = document.getElementById('ring-ov'); return !!o && o.textContent.includes('Your star is calling') && !/alice|bob|message|chat/i.test(o.textContent); }));
+    t('the overlay covers the whole screen', await b.evaluate(() => { const r = document.getElementById('ring-ov').getBoundingClientRect(); return r.width >= innerWidth - 1 && r.height >= innerHeight - 1; }));
+    t('the looping tone is running on B', await b.evaluate(() => MC.ring._state().tone === true));
+    t('A sees the ring status (Ringing, then Seen) right away', await a.evaluate(() => { const x = document.getElementById('ring-status'); return !x.classList.contains('hidden') && /Ringing|Seen/.test(x.textContent); }));
+    await wf(a, () => document.getElementById('ring-status').textContent.includes('Seen'), 10000);
+    t('A sees "Seen" once the ring reached B', true);
+    t('A: the Ring button counts down (a ring only every 30 s)', await a.evaluate(() => { const x = document.getElementById('btn-ring'); return x.disabled && !!x.querySelector('.cd'); }));
+    await b.click('.ring-btn.decline');
+    await wf(a, () => document.getElementById('ring-status').textContent.includes('Declined'), 10000);
+    await wf(b, () => !document.getElementById('ring-ov'), 5000);
+    t('A sees "Declined"; on B the overlay is gone and the tone has stopped', await b.evaluate(() => MC.ring._state().tone === false && !MC.ring._state().cur));
+    await sleep(2200);
+    t('after the cooldown the Ring button is ready again', await a.evaluate(() => !document.getElementById('btn-ring').disabled));
+    // the same on the decoy sky (B has gone back to the sky): the overlay shows outside the private area, Answer leaves B on the sky
+    await b.evaluate(() => MC.stealth.hide('away')); await sleep(700);
+    await a.click('#btn-ring');
+    await wf(b, () => !!document.getElementById('ring-ov'), 10000);
+    t('on the decoy sky the ring overlay still shows (the private area stays hidden)', await b.evaluate(() => !MC.stealth.isChat() && !!document.getElementById('ring-ov')));
+    await b.click('.ring-btn.answer');
+    await wf(a, () => document.getElementById('ring-status').textContent.includes('Answered'), 10000);
+    await wf(b, () => !document.getElementById('ring-ov'), 5000);
+    t('A sees "Answered"; B is still on the sky and must type the code', await b.evaluate(() => !MC.stealth.isChat() && !document.getElementById('ring-ov') && MC.ring._state().tone === false));
+    await unlock(b); await sleep(700);
+    // Settings has the Ring test
+    await sleep(1700);
+    await a.evaluate(() => MC.ui.openSettings()); await sleep(600);
+    t('Settings shows "Wake-up calls" with a Ring test', await a.evaluate(() => /wake-up calls/i.test(document.body.innerText) && /ring test/i.test(document.body.innerText)));
+    await a.evaluate(() => { const bt = [...document.querySelectorAll('.set-btn')].find((x) => /Ring test/.test(x.textContent)); bt.click(); });
+    await wf(a, () => !!document.getElementById('ring-ov'), 10000);
+    t('"Ring test" rings this very device (full pipeline: server -> socket -> overlay)', await a.evaluate(() => !!document.getElementById('ring-ov')));
+    await a.click('.ring-btn.decline'); await sleep(500);
+    await a.keyboard.press('Escape'); await sleep(400);
 
     // ---------- jump to latest ----------
     await a.evaluate(async () => { for (let i = 0; i < 28; i++) MC.core.sendText('filler message number ' + i + ' to make the list long'); });

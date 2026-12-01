@@ -17,6 +17,7 @@ const { Server } = require('socket.io');
 const Database = require('better-sqlite3');
 const webpush = require('web-push');
 const rateLimit = require('express-rate-limit');
+const fcmLib = require('./fcm');
 
 // ====== CONFIG ======
 const PORT = Number(process.env.PORT) || 3000;
@@ -33,6 +34,10 @@ const MAX_UPLOAD_B64 = 9000000;
 const MAX_PAYLOAD = 45000;
 const LOGIN_MAX_FAILS = 8, LOGIN_LOCK_MS = 10 * 60 * 1000;
 const VAPID_SUBJECT = process.env.VAPID_SUBJECT || 'mailto:veonreen@gmail.com';
+// v6: "Ring" (wake-up call). Data-only FCM message => the Android app rings like a call. No names, no text in any message.
+const RING_TIMEOUT_MS = Number(process.env.RING_TIMEOUT_MS) || 45000;        // how long a phone rings
+const RING_COOLDOWN_MS = Number(process.env.RING_COOLDOWN_MS) || 30000;      // at most 1 ring per 30 s per person
+const RING_MAX_PER_HOUR = Number(process.env.RING_MAX_PER_HOUR) || 20;       // and never more than this many per hour
 
 fs.mkdirSync(path.join(DATA_DIR, 'files'), { recursive: true });
 fs.mkdirSync(path.join(DATA_DIR, 'backups'), { recursive: true });
@@ -61,6 +66,9 @@ CREATE TABLE IF NOT EXISTS sessions (tokenHash TEXT PRIMARY KEY, uid TEXT NOT NU
 CREATE TABLE IF NOT EXISTS files (fileId TEXT PRIMARY KEY, msgId TEXT DEFAULT '', frm TEXT, rcv TEXT DEFAULT '', size INTEGER, ts INTEGER);
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS push_subs (endpoint TEXT PRIMARY KEY, uid TEXT NOT NULL, p256dh TEXT, auth TEXT, created INTEGER);
+CREATE TABLE IF NOT EXISTS fcm_tokens (token TEXT PRIMARY KEY, uid TEXT NOT NULL, created INTEGER);
+CREATE TABLE IF NOT EXISTS rings (id TEXT PRIMARY KEY, frm TEXT NOT NULL, rcv TEXT NOT NULL, ts INTEGER NOT NULL, state TEXT NOT NULL, ackHash TEXT NOT NULL, upd INTEGER, test INTEGER DEFAULT 0);
+CREATE INDEX IF NOT EXISTS idx_ring_ack ON rings(ackHash);
 `);
 // v3: emoji reactions. reacts = JSON {uid: encryptedEmoji}. Server never sees the emoji (E2EE).
 if (!db.prepare('PRAGMA table_info(messages)').all().some((c) => c.name === 'reacts')) db.exec("ALTER TABLE messages ADD COLUMN reacts TEXT DEFAULT ''");
@@ -104,6 +112,15 @@ const q = {
   subsOf: db.prepare('SELECT * FROM push_subs WHERE uid=?'),
   subDel: db.prepare('DELETE FROM push_subs WHERE endpoint=?'),
   subDelUid: db.prepare('DELETE FROM push_subs WHERE uid=?'),
+  tokUpsert: db.prepare('INSERT INTO fcm_tokens(token,uid,created) VALUES(?,?,?) ON CONFLICT(token) DO UPDATE SET uid=excluded.uid'),
+  tokensOf: db.prepare('SELECT token FROM fcm_tokens WHERE uid=?'),
+  tokDel: db.prepare('DELETE FROM fcm_tokens WHERE token=?'),
+  tokDelOf: db.prepare('DELETE FROM fcm_tokens WHERE token=? AND uid=?'),
+  insRing: db.prepare('INSERT INTO rings(id,frm,rcv,ts,state,ackHash,upd,test) VALUES(?,?,?,?,?,?,?,?)'),
+  ringById: db.prepare('SELECT * FROM rings WHERE id=?'),
+  ringByAck: db.prepare('SELECT * FROM rings WHERE ackHash=?'),
+  ringSet: db.prepare('UPDATE rings SET state=?, upd=? WHERE id=?'),
+  ringsSince: db.prepare('SELECT COUNT(*) c FROM rings WHERE frm=? AND test=0 AND ts>?'),
   purgeSessions: db.prepare('DELETE FROM sessions WHERE expires<?'),
   setPw: db.prepare('UPDATE users SET salt=?, hash=? WHERE uid=?'),
   delOtherSessions: db.prepare('DELETE FROM sessions WHERE uid=? AND tokenHash<>?'),
@@ -126,6 +143,7 @@ const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
 const rnd = (n) => crypto.randomBytes(Math.ceil(n / 2)).toString('hex').slice(0, n);
 const scrypt = (pw, salt) => new Promise((res, rej) => crypto.scrypt(pw, salt, 32, { N: 16384, r: 8, p: 1 }, (e, k) => (e ? rej(e) : res(k.toString('hex')))));
 class E extends Error { constructor(code, msg) { super(msg || code); this.code = code; } }
+const ringLast = new Map();          // 'uid:r' / 'uid:t' -> time of the last ring (1 per 30 s)
 let lastUpd = 0;
 const nextUpd = () => (lastUpd = Math.max(Date.now(), lastUpd + 1));
 const normUser = (u) => String(u || '').trim().toLowerCase();
@@ -242,6 +260,43 @@ async function sendPush(toUid) {
   }));
 }
 
+// ====== FCM (Android app) + RINGS ======
+const FCM = fcmLib.create({ saFile: process.env.FCM_SA_FILE || '/secrets/fcm-sa.json', endpoint: process.env.FCM_ENDPOINT });
+if (!FCM.enabled()) console.log('FCM: off (' + (FCM.problem() || 'no service account file') + ')'); else console.log('FCM: on');
+async function fcmToUser(uid, data, opts) {
+  const toks = q.tokensOf.all(uid);
+  await Promise.all(toks.map(async (t) => {
+    const r = await FCM.send(t.token, data, opts);
+    if (r.dead) q.tokDel.run(t.token); else if (!r.ok && !r.skipped) console.error('fcm failed', r.status || '', r.code || r.error || '');
+  }));
+  return toks.length;
+}
+/** The quiet "new star" alert for the Android app (the old web push does not work inside the app). */
+const fcmStar = (toUid) => fcmToUser(toUid, { t: 's' }, { priority: 'high', ttlSec: 3600 });
+async function webPushRing(toUid, ring, ack) {
+  const payload = JSON.stringify({ t: 'ring', i: ring.id, a: ack });
+  await Promise.all(q.subsOf.all(toUid).map(async (s) => {
+    try { await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: Math.ceil(RING_TIMEOUT_MS / 1000), urgency: 'high' }); }
+    catch (e) { if (e.statusCode === 404 || e.statusCode === 410) q.subDel.run(s.endpoint); else console.error('ring push failed', e.statusCode || '', String(e.message || e).slice(0, 100)); }
+  }));
+}
+function setRingState(r, state) {
+  q.ringSet.run(state, Date.now(), r.id);
+  emitTo(r.frm, 'ringstate', { id: r.id, state });                       // the caller sees Ringing / Seen / Answered / Declined / No answer
+}
+async function webPushStop(toUid, missed) {                              // closed browser tab: replace the ringing card ("missed" = leave a quiet note)
+  const payload = JSON.stringify({ t: 'x', m: missed ? 1 : 0 });
+  await Promise.all(q.subsOf.all(toUid).map(async (s) => {
+    try { await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 60, urgency: 'high' }); }
+    catch (e) { if (e.statusCode === 404 || e.statusCode === 410) q.subDel.run(s.endpoint); }
+  }));
+}
+function stopRing(r, missed) {                                           // every device of the receiver stops ringing
+  emitTo(r.rcv, 'ringstop', { id: r.id });
+  fcmToUser(r.rcv, { t: 'x', i: r.id }, { priority: 'high', ttlSec: 30 }).catch(() => {});
+  webPushStop(r.rcv, missed).catch(() => {});
+}
+
 // ====== AUTH ======
 function authToken(token) {
   if (!token || typeof token !== 'string' || token.length < 32 || token.length > 200) throw new E('auth');
@@ -280,6 +335,19 @@ const PUBLIC = {
     for (const p of uidList()) if (p !== uid) emitTo(p, 'pv', { pv });      // the first user sees the new user
     return { ok: true, ...createSession(uid, req.ua), uid, me: userOut(q.userById.get(uid)), ...keyInfo() };
   },
+  /** The ringing phone reports back with the one-time token that came in its FCM/push message (no login needed: it may be asleep). */
+  ringack(req) {
+    const ack = String(req.ack || ''), state = String(req.state || '');
+    if (!/^[a-f0-9]{32}$/.test(ack) || !['seen', 'answered', 'declined'].includes(state)) throw new E('bad_request');
+    const r = q.ringByAck.get(sha256(ack));
+    if (!r) throw new E('not_found');
+    const live = r.state === 'ringing' || r.state === 'seen';
+    if (state === 'seen' && r.state !== 'ringing') return { ok: true, state: r.state };
+    if (state !== 'seen' && !live) return { ok: true, state: r.state };
+    setRingState(r, state);
+    if (state !== 'seen') stopRing(r);
+    return { ok: true, state };
+  },
   async login(req) {
     const username = normUser(req.username), pw = String(req.password || '');
     if (lockedOut(username)) throw new E('locked', 'Too many wrong attempts. Try again in 10 minutes');
@@ -296,7 +364,7 @@ const PUBLIC = {
 const ACTIONS = {
   logout(req, ctx) {
     q.delSession.run(sha256(ctx.token));
-    if (!req.keepPush) q.subDelUid.run(ctx.uid);      // keepPush = App Lock (notifications chalte rahein); warna asli logout
+    if (!req.keepPush) { q.subDelUid.run(ctx.uid); if (req.fcmToken) q.tokDelOf.run(String(req.fcmToken), ctx.uid); }      // keepPush = App Lock (notifications chalte rahein); warna asli logout
     return { ok: true };
   },
   users() { return { ok: true, users: q.allUsers.all().map(userOut), pv: getPv() }; },
@@ -339,7 +407,7 @@ const ACTIONS = {
       return q.msgById.get(id);
     })();
     pushMsgs([row], ctx.sid);
-    if (!isOnline(to)) sendPush(to).catch(() => {});
+    if (!isOnline(to)) { sendPush(to).catch(() => {}); fcmStar(to).catch(() => {}); }
     return { ok: true, msg: msgOut(row, uid) };
   },
   edit(req, ctx) {
@@ -491,6 +559,36 @@ const ACTIONS = {
     q.subUpsert.run(String(s.endpoint), ctx.uid, String(s.keys.p256dh), String(s.keys.auth), Date.now());
     return { ok: true };
   },
+  fcmreg(req, ctx) {                     // the Android app hands over its FCM address (needed so this phone can be rung)
+    const token = String(req.fcm || '');     // (not 'token': that name is the login session in HTTP mode)
+    if (token.length < 20 || token.length > 4096 || /\s/.test(token)) throw new E('bad_token');
+    q.tokUpsert.run(token, ctx.uid, Date.now());
+    return { ok: true };
+  },
+  fcmunreg(req, ctx) { if (req.fcm) q.tokDelOf.run(String(req.fcm), ctx.uid); return { ok: true }; },
+  /** Ring: wake the other person up. test:true rings my own devices (Settings -> Ring test). */
+  ring(req, ctx) {
+    const test = !!req.test, frm = ctx.uid, now = Date.now();
+    const rcv = test ? frm : uidList().find((u) => u !== frm);
+    if (!rcv) throw new E('no_peer', 'There is nobody to ring yet');
+    const key = frm + (test ? ':t' : ':r'), last = ringLast.get(key) || 0;
+    if (now - last < RING_COOLDOWN_MS) { const e = new E('too_soon', 'Please wait a little before ringing again'); e.retryIn = Math.ceil((RING_COOLDOWN_MS - (now - last)) / 1000); throw e; }
+    if (!test && q.ringsSince.get(frm, now - 3600000).c >= RING_MAX_PER_HOUR) { const e = new E('too_many', 'Too many rings this hour. Please try again later'); e.retryIn = 600; throw e; }
+    ringLast.set(key, now);
+    const id = 'r' + rnd(14), ack = rnd(32);
+    q.insRing.run(id, frm, rcv, now, 'ringing', sha256(ack), now, test ? 1 : 0);
+    const ring = q.ringById.get(id);
+    emitTo(rcv, 'ring', { id, ack });                                    // open web tabs: full-screen ringing overlay
+    Promise.all([
+      fcmToUser(rcv, { t: 'r', i: id, a: ack }, { priority: 'high', ttlSec: Math.ceil(RING_TIMEOUT_MS / 1000) }),   // Android app: rings like a call
+      webPushRing(rcv, ring, ack),                                       // closed browser tab
+    ]).catch((e) => console.error('ring delivery', e && e.message));
+    setTimeout(() => {                                                   // nobody answered
+      const r = q.ringById.get(id);
+      if (r && (r.state === 'ringing' || r.state === 'seen')) { setRingState(r, 'missed'); stopRing(r, true); }
+    }, RING_TIMEOUT_MS + 4000).unref();
+    return { ok: true, ring: { id, state: 'ringing', cooldown: Math.ceil(RING_COOLDOWN_MS / 1000) } };
+  },
   pushunsub(req) { if (req.endpoint) q.subDel.run(String(req.endpoint)); return { ok: true }; },
   /** Password badlo: purana verify => naya salt+hash. Dusre devices ke sessions band (is device ka chalta rahe). */
   async chpw(req, ctx) {
@@ -524,7 +622,7 @@ async function dispatch(req, ctx) {
   return out;
 }
 function errOut(err) {
-  if (err && err.code && typeof err.code === 'string' && err instanceof E) return { ok: false, error: err.code, msg: err.message };
+  if (err && err.code && typeof err.code === 'string' && err instanceof E) return Object.assign({ ok: false, error: err.code, msg: err.message }, err.retryIn ? { retryIn: err.retryIn } : {});
   console.error(err && err.stack || err);
   return { ok: false, error: 'server', msg: 'Something went wrong on the server' };
 }
@@ -601,9 +699,10 @@ function cleanup(now = Date.now()) {
     const cutoff = now - RETENTION_MS;
     const ids = new Set(db.prepare('SELECT fileId FROM files WHERE ts<?').all(cutoff).map((r) => r.fileId));
     for (const r of db.prepare("SELECT fileId FROM messages WHERE ts<? AND fileId<>''").all(cutoff)) ids.add(r.fileId);
-    let msgs = 0;
+    let msgs = 0, rings = 0;
     db.transaction(() => {
       msgs = db.prepare('DELETE FROM messages WHERE ts<?').run(cutoff).changes;
+      rings = db.prepare('DELETE FROM rings WHERE ts<?').run(cutoff).changes;
       for (const id of ids) q.delFile.run(id);
     })();
     const dir = path.join(DATA_DIR, 'files');
@@ -616,7 +715,7 @@ function cleanup(now = Date.now()) {
       if (known.has(name.replace(/\.rk$/, ''))) continue;
       try { if (fs.statSync(p).mtimeMs < cutoff) { shredFile(p); files++; } } catch (e) { /* ignore */ }
     }
-    if (msgs || files) {
+    if (msgs || files || rings) {
       db.pragma('wal_checkpoint(TRUNCATE)'); db.exec('VACUUM'); db.pragma('wal_checkpoint(TRUNCATE)');
       for (const uid of uidList()) emitTo(uid, 'purge', { before: cutoff });
       console.log(`cleanup: removed ${msgs} messages and ${files} files older than ${Math.round(RETENTION_MS / 3600000)} h`);

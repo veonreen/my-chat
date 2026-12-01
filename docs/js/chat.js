@@ -29,7 +29,7 @@
   function cacheEls() {
     const ids = ['sidebar', 'main', 'btn-me', 'btn-theme', 'btn-starred', 'btn-menu', 'notif-banner', 'nb-on', 'nb-x', 'nb-ic',
       'sb-search', 'sb-search-clear', 'sb-search-ic', 'chat-list', 'sb-lock', 'empty-state', 'empty-lock', 'chat', 'btn-back', 'ch-info',
-      'ch-avatar', 'ch-name', 'ch-status', 'btn-search', 'btn-chmenu', 'msg-search', 'ms-close', 'ms-ic', 'ms-input', 'ms-count', 'ms-up', 'ms-down',
+      'ch-avatar', 'ch-name', 'ch-status', 'btn-ring', 'ring-status', 'btn-search', 'btn-chmenu', 'msg-search', 'ms-close', 'ms-ic', 'ms-input', 'ms-count', 'ms-up', 'ms-down',
       'msgs-wrap', 'msgs', 'scroll-down', 'sd-ic', 'sd-count', 'drop-hint', 'reply-bar', 'composer', 'comp-row', 'btn-emoji', 'btn-attach',
       'input', 'btn-send', 's-mic', 's-send', 'rec-row', 'rec-cancel', 'rec-time', 'rec-send', 'emoji-panel', 'conn-banner', 'rail-chat', 'rail-sky', 'rail-theme', 'rail-star', 'rail-settings', 'rail-me', 'rail-logo-ic', 'person'];
     ids.forEach((id) => { el[id.replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = document.getElementById(id); });
@@ -40,7 +40,7 @@
     set(el.btnStarred, 'star'); set(el.btnMenu, 'more');
     set(el.nbIc, 'bell'); set(el.nbX, 'close'); set(el.sbSearchIc, 'search'); set(el.sbSearchClear, 'close');
     set(el.sbLock, 'lock'); set(el.emptyLock, 'lock'); set(el.btnBack, 'back');
-    set(el.btnSearch, 'search'); set(el.btnChmenu, 'more'); set(el.msClose, 'close'); set(el.msIc, 'search');
+    set(el.btnRing, 'bellRing'); set(el.btnSearch, 'search'); set(el.btnChmenu, 'more'); set(el.msClose, 'close'); set(el.msIc, 'search');
     set(el.msUp, 'up'); set(el.msDown, 'down'); set(el.sdIc, 'down'); set(el.btnEmoji, 'emoji'); set(el.btnAttach, 'attach');
     set(el.sMic, 'mic'); set(el.sSend, 'send'); set(el.recCancel, 'trash'); set(el.recSend, 'send');
     const rail = (node, name) => { const i = node && node.querySelector('.ri'); if (i) i.innerHTML = u.ic(name); };
@@ -288,6 +288,7 @@
     document.body.classList.add('chat-open');
     if (isMobile() && !(history.state && history.state.chat)) history.pushState({ chat: 1 }, '');
     fillHeader();
+    if (MC.ring) MC.ring.offerSetupOnce();
     if (changed) {
       nodes.clear(); seps.clear(); el.msgs.replaceChildren();
       el.input.value = S.drafts[peer] || '';
@@ -1024,7 +1025,8 @@
     return seg;
   }
 
-  function openSettings() {
+  async function openSettings() {
+    const nativeStar = MC.ring && MC.ring.isNative ? { on: await MC.ring.star.get() } : null;      // inside the Android app the alert is native (FCM)
     const sw = (label, sub, get, set) => {
       const t = h('button', { class: 'switch' + (get() ? ' on' : ''), role: 'switch', 'aria-checked': String(!!get()) }, h('i'));
       t.addEventListener('click', async () => { u.haptic(6); const v = await set(!get()); t.classList.toggle('on', !!get()); t.setAttribute('aria-checked', String(!!get())); return v; });
@@ -1039,11 +1041,13 @@
       sw('Sound effects', 'Pop, whoosh and reaction sounds', () => S.settings.sound, async (on) => { S.settings.sound = on; core.saveSettings(); if (on) { u.unlockAudio(); u.sfx('in'); } }),
       sw('Word effects', 'Confetti, hearts and fireworks for special words', () => S.settings.effects !== false, async (on) => { S.settings.effects = on; core.saveSettings(); if (on && MC.fx) MC.fx.confetti(); }),
       h('div', { class: 'set-sec' }, 'Alerts'),
-      sw('Notifications', 'A quiet “new star” alert, even when the app is closed', () => S.settings.notif && 'Notification' in window && Notification.permission === 'granted', async (on) => {
+      sw('Notifications', 'A quiet “new star” alert, even when the app is closed', () => (nativeStar ? nativeStar.on : S.settings.notif && 'Notification' in window && Notification.permission === 'granted'), async (on) => {
+        if (nativeStar) { nativeStar.on = await MC.ring.star.set(on); S.settings.notif = nativeStar.on; core.saveSettings(); return; }
         if (on) { S.settings.notif = true; const r = await core.askNotif(); S.settings.notif = r === 'granted'; if (r !== 'granted') u.toast('Allow notifications in your browser settings'); }
         else { S.settings.notif = false; core.dropPush(); }
         core.saveSettings(); maybeNotifBanner();
       }),
+      ...MC.ring.settingsRows(btn),
       h('div', { class: 'set-sec' }, 'Stealth Mode'),
       h('div', { class: 'muted small pad' }, 'This area hides at once when you leave the app, switch tabs or the screen turns off. To hide it yourself, shake the phone or press and hold the header (or an empty part of the conversation) for 3 seconds.'),
       sw('Shake to hide', 'Shake the phone to jump back to the sky', () => S.settings.shake !== false, async (on) => { S.settings.shake = on; core.saveSettings(); if (on) { const r = await MC.stealth.askMotion(); if (r === 'denied') u.toast('Motion access was declined'); } }),
@@ -1091,6 +1095,7 @@
 
     el.btnBack.addEventListener('click', () => { if (history.state && history.state.chat) history.back(); else ui.closeChat(); });
     el.chInfo.addEventListener('click', openContact);
+    el.btnRing.addEventListener('click', () => { MC.ring.ring().catch(() => {}); });
     el.btnSearch.addEventListener('click', () => { if (el.msgSearch.classList.contains('hidden')) openMsgSearch(); else closeMsgSearch(); });
     el.btnChmenu.addEventListener('click', () => {
       const r = el.btnChmenu.getBoundingClientRect();

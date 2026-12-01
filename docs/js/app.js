@@ -258,7 +258,7 @@
   async function logout() {
     S.running = false; clearTimeout(dayTimer);
     try { await dropPush(); } catch (e) { /* ignore */ }
-    try { await api.call('logout', {}, { timeout: 6000 }); } catch (e) { /* ignore */ }
+    try { await api.call('logout', { fcmToken: (MC.ring && MC.ring.token()) || '' }, { timeout: 6000 }); } catch (e) { /* ignore */ }
     api.disconnect(); api.token = null; S.key = null; S.verifier = null;
     await C.wipeLocal();
     location.reload();

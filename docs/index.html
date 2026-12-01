@@ -137,11 +137,13 @@
           <div class="ch-text"><div id="ch-name" class="ch-name"></div><div id="ch-status" class="ch-status"></div></div>
         </button>
         <div class="ch-actions">
+          <button id="btn-ring" class="icon-btn ring-btn-h" aria-label="Ring" title="Ring"></button>
           <button id="btn-search" class="icon-btn" aria-label="Search in conversation" title="Search"></button>
           <button id="btn-chmenu" class="icon-btn" aria-label="Menu" title="Menu"></button>
         </div>
       </header>
       <div class="ch-note">Messages disappear 3 days after sending</div>
+      <div id="ring-status" class="ring-status hidden" role="status" aria-live="polite"></div>
 
       <div id="msg-search" class="msg-search hidden">
         <button id="ms-close" class="icon-btn" aria-label="Close search"></button>
@@ -202,6 +204,7 @@
 <script src="js/fx.js"></script>
 <script src="js/app.js"></script>
 <script src="js/chat.js"></script>
+<script src="js/ring.js"></script>
 <script src="js/stealth.js"></script>
 <script src="js/boot.js"></script>
 <script src="js/vendor/galaxy3d.js" async></script>

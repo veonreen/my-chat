@@ -20,4 +20,10 @@
         <item name="windowSplashScreenBackground">@color/splash_bg</item>
         <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>
     </style>
+
+    <!-- Full-screen call screen: dark, no title bar -->
+    <style name="RingTheme" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/splash_bg</item>
+        <item name="android:windowShowWallpaper">false</item>
+    </style>
 </resources>

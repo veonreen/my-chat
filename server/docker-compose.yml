@@ -18,8 +18,10 @@ services:
     environment:
       - ALLOWED_ORIGINS=https://veonreen.github.io
       - VAPID_SUBJECT=mailto:veonreen@gmail.com
+      - FCM_SA_FILE=/secrets/fcm-sa.json   # Firebase service account (secret) for "Ring" + Android alerts; file lives only on the VPS
     volumes:
       - ./data:/data             # SQLite + encrypted files + backups
+      - ./secrets:/secrets:ro    # read-only; NOT in git (see .gitignore)
     labels:
       - traefik.enable=true
       - traefik.http.routers.mychat.rule=Host(`chat.srv1898582.hstgr.cloud`)

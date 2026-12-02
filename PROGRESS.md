@@ -1,42 +1,33 @@
-# PROGRESS (resume file) - Galaxy Relax Phase 3 "Ring"
+# PROGRESS (resume file) - Galaxy Relax v6.2.0
 
 Updated after every step. If the session breaks: read this, continue at "NEXT".
 
-## Done
-- [x] Phase 2: Android shell (Capacitor 8) -> `native/`, APK 6.0.0 tested OK by owner on phone.
-- [x] 5.1.0 retention: LIVE (1h device clear, 3-day permanent delete, backups keep last 3). Deployed 2026-12-01, 1867 old msgs removed, committed+pushed (88b0c35).
-- [x] Firebase set up by owner: project `galaxy-relax`. Files in `D:\secrets\` (NEVER in repo/chat/logs).
-- [x] Server: `fcm.js` (own FCM v1 sender, no new library), tables `fcm_tokens` + `rings`, actions `fcmreg` / `ring` / `ringack`(public, one-time token) / `fcmunreg`, 30 s cooldown + 20/h cap, socket events `ring` / `ringstate` / `ringstop`, FCM "star" alert for new messages, ring records deleted by the 3-day cleanup. Tests: `server/test/ring.js` 46/46; all older suites still pass (e2e 47, react 15, rekey 30, chpw 17, push 9, session 8, retention 32).
+## Earlier (done, deployed)
+- Phase 2 Android shell (Capacitor 8, `native/`), 5.1.0 retention (1 h device clear, 3-day permanent delete, backups keep 3 days), 6.1.0 Ring + FCM (server fcm.js, tables fcm_tokens/rings, native ring service). Firebase project `galaxy-relax`; secrets ONLY in `D:\secrets\` and VPS `/docker/mychat/secrets` (read-only mount). Never in repo/chat/logs.
 
-## Decisions (log)
-- Service account file in `D:\secrets` is named `galaxy-relax-firebase-adminsdk-*.json` (not firebase-service-account.json): used as is.
-- FCM field in requests is `fcm` (not `token`: that name is the login session in HTTP mode).
-- Capacitor 8 needs JDK 21 (installed in `D:\Android\jdk21`).
-- Version of this release: web + app 6.1.0, versionCode 6100.
-- Native handles all rings/alerts inside the APK; the web layer skips its own overlay when running in the app (no double ringing).
+## v6.2.0 task (2 fixes) - 2026-12-02
+### 1) Privacy bug: chat flashed ~1 s when reopening the app
+- [x] Native (`MainActivity.java`): FLAG_SECURE (Recents black, no screenshots); native sky COVER view raised in onPause (and on cold start), after calling `window.__gxAway()` in the WebView; stays up on resume until the page calls plugin `GalaxyRing.coverOff({theme})`; safety timers 7 s cold / 2.5 s resume so it can never stick. Theme colour (light/dark) remembered in prefs.
+- [x] Web (`docs/js/stealth.js`): `window.__gxAway` / `__gxBack` hooks; lock is synchronous on visibilitychange/pagehide/blur/freeze/pageshow(persisted); `coverOff()` only 2 animation frames AFTER the chat DOM is gone (never while chat is on screen unless a file-picker hold is active); also on cold start (login screen) after `load`.
+- [x] Test `tools/ui-test/privacy.cjs`: 30/30 (same-task removal, 12 following frames without chat, cover only lifted after chat gone, screenshot differs from chat, hold for pickers, theme passed, cold start on sky).
 
-## Written (not yet verified/deployed) - 2026-12-01
-- [x] Web: docs/js/ring.js (overlay + looping tone ramping over 10 s, caller button/status, native bridge, setup wizard, Ring test), SW ring push (requireInteraction, Answer/Decline, stop/missed), CSS, icon bellRing, config 6.1.0, SW cache galaxy-v9.
-- [x] Server: web-push stop (webPushStop), FCM 'x' stop, test ring.js 46/46.
-- [x] Android: Cfg, Ack, Notif, RingService (CallStyle, alarm stream, ramp, vibration, 45 s), RingActivity (lock-screen call screen), RingReceiver (Decline), GalaxyFcmService, GalaxyRingPlugin, MainActivity, manifest permissions, ringtone res/raw/star_ring.wav (tools/make-ringtone.cjs), Firebase BOM 35.2.0, versionCode 6100 / 6.1.0. google-services.json copied into native/android/app (gitignored).
+### 2) Ring disguise (must not look like a phone call)
+- [x] Android: no CallStyle/call words. Channel `sky_v1` "Sky events" (old `ring_v2` deleted on start), notification category ALARM + full-screen intent, title "Meteor shower is live! 🌠", text "Best viewing right now", actions Watch / Dismiss. Foreground service type mediaPlayback (permissions FOREGROUND_SERVICE_MEDIA_PLAYBACK; removed PHONE_CALL + MANAGE_OWN_CALLS). `RingActivity` = animated `MeteorView` (stars + meteors, drawn in code) + title/subtitle + gold "Watch" and glass "Dismiss" pills; no avatar/caller/green/red.
+- [x] Tone: new alarm chime `res/raw/sky_chime.wav` (`tools/make-chime.cjs`; old star_ring.wav + make-ringtone.cjs removed); same loudness logic (alarm stream, 80 % boost + restore, 10 s ramp, 45 s, vibration). Web tone = same phrase.
+- [x] Web/Windows: meteor overlay (CSS meteors + stars), Watch/Dismiss, SW push title "Meteor shower is live! 🌠" with Watch/Dismiss actions, missed note "🌠 A meteor shower just passed". Settings: "Sky event alerts", "Test sky alert". Sender side: meteor icon button, statuses Sent / Seen / Watching / Dismissed / Missed. Server error texts neutral.
+- Internal names (`ring`, `ringack`, states ringing/answered/declined) unchanged on purpose (not visible to users).
 
-## Verified 2026-12-01 (before deploy)
-- Server tests 8 suites: e2e 47, react 15, rekey 30, chpw 17, push 9, session 8, retention 32, ring 46 = 204/204 pass.
-- UI test (headless Chrome, 2 phones) 44/44 incl. Ring button, overlay, tone, Seen/Declined/Answered, ring over decoy sky, Settings Ring test.
-- APK 6.1.0 (versionCode 6100) built + signed with the SAME keystore, permissions/components checked with aapt2.
+### Tests (all before deploy)
+- Server 8 suites: e2e 47, react 15, rekey 30, chpw 17, push 9, session 8, retention 32, ring 46 = 204/204.
+- UI `tools/ui-test/ui5.cjs` 45/45 (incl. meteor screen, no call words in overlay/Settings). Privacy `privacy.cjs` 30/30.
+- APK 6.2.0 built (versionCode 6200), signer SHA-256 0b5afc5e...cea8 = same as 6.0.0/6.1.0. `release/GalaxyRelax-6.2.0.apk`.
 
-## DEPLOYED 2026-12-01 (all tests passed first)
-- [x] Backup taken (mychat-2026-12-01-1025), secrets dir on VPS (/docker/mychat/secrets, 700; file 600, read-only mount), only the mychat container rebuilt (FCM: on, tables ok, data intact 959 msgs). n8n/Evolution/Traefik untouched.
-- [x] Web pushed (7bad46d): Pages serves 6.1.0 / galaxy-v9.
-- [x] APK: release/GalaxyRelax-6.1.0.apk (versionCode 6100, same keystore). Firebase credentials checked against Google with a fake token (400 INVALID_ARGUMENT = auth + API OK).
-
-## NEXT (owner)
-1. Install release/GalaxyRelax-6.1.0.apk on both phones (over 6.0.0, same signature), open it, do the in-app setup (Settings -> Set up wake-up calls).
-2. Do the real-phone tests listed in README / final report (locked, screen off, app killed, after reboot).
-3. Back up the keystore folder (lost keystore = no updates).
+## Deploy status
+- [ ] commit (secret scan first) - [ ] VPS backup - [ ] server rebuild (mychat only) - [ ] web push (Pages 6.2.0 / galaxy-v10)
 
 ## Not verifiable here (needs real phones)
-- Real FCM delivery latency (<5 s) on realme / OnePlus, OEM battery killers, full-screen intent on Android 14, tone loudness.
+- Native cover/FLAG_SECURE on a real device (no emulator/phone here: Java compiled + packaged only), real FCM latency, OEM battery killers, Android 14 full-screen intent, loudness.
+- If Settings does not show "Sky event alerts" in the app: native plugin bridge on the remote page failed (report back).
 
 ## Blockers
 - none

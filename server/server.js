@@ -570,10 +570,10 @@ const ACTIONS = {
   ring(req, ctx) {
     const test = !!req.test, frm = ctx.uid, now = Date.now();
     const rcv = test ? frm : uidList().find((u) => u !== frm);
-    if (!rcv) throw new E('no_peer', 'There is nobody to ring yet');
+    if (!rcv) throw new E('no_peer', 'There is nobody to alert yet');
     const key = frm + (test ? ':t' : ':r'), last = ringLast.get(key) || 0;
-    if (now - last < RING_COOLDOWN_MS) { const e = new E('too_soon', 'Please wait a little before ringing again'); e.retryIn = Math.ceil((RING_COOLDOWN_MS - (now - last)) / 1000); throw e; }
-    if (!test && q.ringsSince.get(frm, now - 3600000).c >= RING_MAX_PER_HOUR) { const e = new E('too_many', 'Too many rings this hour. Please try again later'); e.retryIn = 600; throw e; }
+    if (now - last < RING_COOLDOWN_MS) { const e = new E('too_soon', 'Please wait a little before sending another'); e.retryIn = Math.ceil((RING_COOLDOWN_MS - (now - last)) / 1000); throw e; }
+    if (!test && q.ringsSince.get(frm, now - 3600000).c >= RING_MAX_PER_HOUR) { const e = new E('too_many', 'Too many alerts this hour. Please try again later'); e.retryIn = 600; throw e; }
     ringLast.set(key, now);
     const id = 'r' + rnd(14), ack = rnd(32);
     q.insRing.run(id, frm, rcv, now, 'ringing', sha256(ack), now, test ? 1 : 0);

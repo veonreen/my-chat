@@ -1,5 +1,5 @@
 /* Galaxy Relax service worker: app shell cache (opens offline) + the quiet "new star" alert. */
-const CACHE = 'galaxy-v9';
+const CACHE = 'galaxy-v10';
 try { self.window = self; importScripts('js/config.js'); } catch (e) { /* offline at install: ring replies are skipped until the next start */ }   // gives self.MYCHAT_API   // change this with every release => old cache is deleted and both phones get the new version
 const SHELL = [
   './', 'index.html', 'css/style.css', 'manifest.webmanifest',
@@ -30,8 +30,8 @@ self.addEventListener('fetch', (e) => {
 
 // Web Push. Stealth: whatever the server sends, the alert text is ALWAYS the same. No sender, no message text, no "chat".
 // While the app is on screen (hash #u = logged in) nothing is shown: the decoy sky's star glows instead.
-// ----- Ring (wake-up call) when no tab is open: a notification that stays until you answer or decline. -----
-const RING_TXT = '🌙 Your star is calling';
+// ----- Sky alert (the wake-up alert) when no tab is open: a notification that stays until you watch or dismiss it. -----
+const RING_TXT = 'Meteor shower is live! 🌠';
 const ringAck = (ack, state) => (self.MYCHAT_API && /^[a-f0-9]{32}$/.test(ack || '')
   ? fetch(self.MYCHAT_API + '/api', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ action: 'ringack', ack, state }) }).catch(() => {})
   : Promise.resolve());
@@ -39,16 +39,16 @@ const anyVisible = () => self.clients.matchAll({ type: 'window', includeUncontro
 async function onRing(d) {
   if (await anyVisible()) return;                             // an open tab shows its own full-screen ringing (socket)
   await ringAck(d.a, 'seen');
-  return self.registration.showNotification('Galaxy Relax', {
-    body: RING_TXT, tag: 'ring', renotify: true, requireInteraction: true, vibrate: [500, 200, 500, 200, 500, 200, 900],
+  return self.registration.showNotification(RING_TXT, {
+    body: 'Best viewing right now', tag: 'ring', renotify: true, requireInteraction: true, vibrate: [500, 200, 500, 200, 500, 200, 900],
     icon: 'icons/icon-192.png', badge: 'icons/icon-192.png',
-    actions: [{ action: 'answer', title: 'Answer' }, { action: 'decline', title: 'Decline' }],
+    actions: [{ action: 'answer', title: 'Watch' }, { action: 'decline', title: 'Dismiss' }],
     data: { t: 'ring', id: d.i, ack: d.a, ts: Date.now() },
   });
 }
 async function onRingEnd(d) {
   (await self.registration.getNotifications({ tag: 'ring' })).forEach((n) => n.close());
-  if (d.m) return self.registration.showNotification('Galaxy Relax', { body: '🌙 Your star called', tag: 'ring-end', silent: true, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png' });
+  if (d.m) return self.registration.showNotification('Galaxy Relax', { body: '🌠 A meteor shower just passed', tag: 'ring-end', silent: true, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png' });
   await self.registration.showNotification('Galaxy Relax', { body: RING_TXT, tag: 'ring-end', silent: true });     // browsers require a visible alert per push: show it and drop it at once
   await new Promise((r) => setTimeout(r, 400));
   (await self.registration.getNotifications({ tag: 'ring-end' })).forEach((n) => n.close());

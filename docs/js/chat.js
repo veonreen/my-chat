@@ -40,7 +40,7 @@
     set(el.btnStarred, 'star'); set(el.btnMenu, 'more');
     set(el.nbIc, 'bell'); set(el.nbX, 'close'); set(el.sbSearchIc, 'search'); set(el.sbSearchClear, 'close');
     set(el.sbLock, 'lock'); set(el.emptyLock, 'lock'); set(el.btnBack, 'back');
-    set(el.btnRing, 'bellRing'); set(el.btnSearch, 'search'); set(el.btnChmenu, 'more'); set(el.msClose, 'close'); set(el.msIc, 'search');
+    set(el.btnRing, 'meteor'); set(el.btnSearch, 'search'); set(el.btnChmenu, 'more'); set(el.msClose, 'close'); set(el.msIc, 'search');
     set(el.msUp, 'up'); set(el.msDown, 'down'); set(el.sdIc, 'down'); set(el.btnEmoji, 'emoji'); set(el.btnAttach, 'attach');
     set(el.sMic, 'mic'); set(el.sSend, 'send'); set(el.recCancel, 'trash'); set(el.recSend, 'send');
     const rail = (node, name) => { const i = node && node.querySelector('.ri'); if (i) i.innerHTML = u.ic(name); };

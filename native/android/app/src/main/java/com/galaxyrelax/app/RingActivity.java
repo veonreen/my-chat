@@ -17,13 +17,15 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.Space;
 import android.widget.TextView;
 
 /**
- * Full-screen "call" screen. Shown over the lock screen and wakes the display.
- * Answer -> stops the ring, asks the phone to be unlocked, opens the app on its UNLOCK screen (the secret code is still needed).
- * Decline -> stops the ring.
+ * Full-screen "Meteor shower is live!" screen. Shown over the lock screen and wakes the display.
+ * Watch -> stops the chime, asks the phone to be unlocked, opens the app on its UNLOCK screen (the secret code is still needed).
+ * Dismiss -> stops the chime.
  */
 public class RingActivity extends Activity {
     private String id = "", ack = "";
@@ -44,7 +46,7 @@ public class RingActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(ended, new IntentFilter(Cfg.ACT_ENDED), Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(ended, new IntentFilter(Cfg.ACT_ENDED));
 
-        if (Cfg.ACT_ANSWER.equals(in.getAction())) { answer(); return; }                       // "Answer" on the heads-up notification
+        if (Cfg.ACT_ANSWER.equals(in.getAction())) { answer(); return; }                       // "Watch" on the heads-up notification
         if (!RingService.isRinging()) { finishAndRemoveTask(); return; }                          // stale screen: nothing is ringing
         buildUi();
     }
@@ -57,7 +59,7 @@ public class RingActivity extends Activity {
 
     @Override protected void onDestroy() { try { unregisterReceiver(ended); } catch (Exception ignored) { /* ignore */ } super.onDestroy(); }
 
-    @Override public void onBackPressed() { /* a call screen is not closed by Back: use Answer or Decline */ }
+    @Override public void onBackPressed() { /* not closed by Back: use Watch or Dismiss */ }
 
     private static String str(String s) { return s == null ? "" : s; }
 
@@ -96,60 +98,56 @@ public class RingActivity extends Activity {
     // ---------- UI (built in code: no layout files) ----------
     private int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
 
-    private TextView circle(String glyph, int color) {
+    private TextView pill(String label, boolean primary, View.OnClickListener l) {
         TextView t = new TextView(this);
-        t.setText(glyph); t.setTextSize(30); t.setTextColor(Color.WHITE); t.setGravity(Gravity.CENTER);
-        GradientDrawable g = new GradientDrawable(); g.setShape(GradientDrawable.OVAL); g.setColor(color);
+        t.setText(label); t.setGravity(Gravity.CENTER); t.setTextSize(17); t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTextColor(primary ? 0xFF14183A : 0xFFE9ECFA);
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+            primary ? new int[]{0xFFF1D58F, 0xFFD2A85A} : new int[]{0x26FFFFFF, 0x26FFFFFF});
+        g.setCornerRadius(dp(30));
+        if (!primary) g.setStroke(dp(1), 0x40FFFFFF);
         t.setBackground(g);
-        t.setLayoutParams(new LinearLayout.LayoutParams(dp(76), dp(76)));
+        t.setOnClickListener(l); t.setContentDescription(label); t.setClickable(true);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(58));
+        lp.setMargins(0, dp(primary ? 0 : 14), 0, 0);
+        t.setLayoutParams(lp);
         return t;
-    }
-
-    private LinearLayout action(String glyph, int color, String label, View.OnClickListener l) {
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL); col.setGravity(Gravity.CENTER_HORIZONTAL);
-        col.addView(circle(glyph, color));
-        TextView lb = new TextView(this);
-        lb.setText(label); lb.setTextColor(Color.WHITE); lb.setTextSize(14); lb.setTypeface(Typeface.DEFAULT_BOLD); lb.setPadding(0, dp(8), 0, 0);
-        col.addView(lb);
-        col.setOnClickListener(l);
-        col.setContentDescription(label);
-        return col;
     }
 
     private void buildUi() {
         Window w = getWindow();
         w.setStatusBarColor(Color.TRANSPARENT); w.setNavigationBarColor(Color.TRANSPARENT);
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL); root.setGravity(Gravity.CENTER);
-        root.setPadding(dp(24), dp(48), dp(24), dp(56));
-        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xFF243A63, 0xFF131937, 0xFF090C1C});
-        root.setBackground(bg);
+        FrameLayout root = new FrameLayout(this);
+        root.addView(new MeteorView(this), new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        TextView orb = new TextView(this);
-        orb.setText("🌙"); orb.setTextSize(54); orb.setGravity(Gravity.CENTER);
-        GradientDrawable og = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xFF2FB6A6, 0xFFC9A55C}); og.setShape(GradientDrawable.OVAL);
-        orb.setBackground(og);
-        orb.setLayoutParams(new LinearLayout.LayoutParams(dp(130), dp(130)));
-        root.addView(orb);
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL); col.setGravity(Gravity.CENTER_HORIZONTAL);
+        col.setPadding(dp(28), dp(96), dp(28), dp(52));
+
+        TextView brand = new TextView(this);
+        brand.setText("GALAXY RELAX"); brand.setTextColor(0xFFB9C0E6); brand.setTextSize(12); brand.setLetterSpacing(0.3f); brand.setGravity(Gravity.CENTER);
+        col.addView(brand);
+
+        Space top = new Space(this); col.addView(top, new LinearLayout.LayoutParams(1, 0, 1f));
 
         TextView title = new TextView(this);
-        title.setText(Cfg.TXT_RING); title.setTextColor(0xFFF4EFE6); title.setTextSize(26); title.setTypeface(Typeface.DEFAULT_BOLD); title.setGravity(Gravity.CENTER);
-        title.setPadding(0, dp(28), 0, dp(6));
-        root.addView(title);
+        title.setText(Cfg.TXT_RING); title.setTextColor(0xFFFFFFFF); title.setTextSize(32); title.setTypeface(Typeface.DEFAULT_BOLD); title.setGravity(Gravity.CENTER);
+        title.setShadowLayer(dp(14), 0, 0, 0xAA9CB4FF);
+        col.addView(title);
         TextView sub = new TextView(this);
-        sub.setText("Answer to wake up"); sub.setTextColor(0xFFCFD3E6); sub.setTextSize(15); sub.setGravity(Gravity.CENTER);
-        root.addView(sub);
+        sub.setText(Cfg.TXT_SUB); sub.setTextColor(0xFFD6DAF2); sub.setTextSize(17); sub.setGravity(Gravity.CENTER);
+        sub.setPadding(0, dp(10), 0, 0);
+        col.addView(sub);
 
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL); row.setGravity(Gravity.CENTER);
-        row.setPadding(0, dp(60), 0, 0);
-        LinearLayout dec = action("✕", 0xFFD0453F, "Decline", v -> decline());
-        LinearLayout ans = action("☎", 0xFF34B36A, "Answer", v -> answer());
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.setMargins(dp(26), 0, dp(26), 0);
-        row.addView(dec, lp); row.addView(ans, lp);
-        root.addView(row);
+        Space mid = new Space(this); col.addView(mid, new LinearLayout.LayoutParams(1, 0, 1.3f));
+
+        col.addView(pill("Watch", true, v -> answer()));
+        col.addView(pill("Dismiss", false, v -> decline()));
+        root.addView(col, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(root);
+
+        title.setAlpha(0f); title.setTranslationY(dp(14)); sub.setAlpha(0f);
+        title.animate().alpha(1f).translationY(0).setDuration(700).start();
+        sub.animate().alpha(1f).setStartDelay(250).setDuration(700).start();
     }
 }

@@ -21,15 +21,14 @@ import android.os.VibratorManager;
 
 import androidx.annotation.Nullable;
 import androidx.core.app.NotificationCompat;
-import androidx.core.app.Person;
 import androidx.core.app.ServiceCompat;
 import androidx.core.content.ContextCompat;
 
 /**
- * The wake-up call. Started by the FCM message (data-only, high priority), so it works with the phone locked, asleep or the app killed.
- *  - Foreground service (type phoneCall) with a full-screen CallStyle notification: Answer / Decline.
- *  - Plays the "star" tone in a loop on the ALARM stream (rings even in silent mode), soft at first, full volume after 10 s.
- *  - Strong repeating vibration. Wakes the screen. Stops by itself after 45 s, or on Answer / Decline / "stop" from the server.
+ * The sky alert ("Meteor shower is live!"). Started by the FCM message (data-only, high priority), so it works with the phone locked, asleep or the app killed.
+ *  - Foreground service (type mediaPlayback) with an ALARM-category notification + full-screen intent: Watch / Dismiss.
+ *  - Plays the chime in a loop on the ALARM stream (sounds even in silent mode), soft at first, full volume after 10 s.
+ *  - Strong repeating vibration. Wakes the screen. Stops by itself after 45 s, or on Watch / Dismiss / "stop" from the server.
  */
 public class RingService extends Service {
     private static volatile RingService instance;
@@ -70,7 +69,7 @@ public class RingService extends Service {
         String a = intent != null ? intent.getStringExtra(Cfg.EXTRA_ACK) : null;
         Notification n = buildNotification(id == null ? "" : id, a == null ? "" : a);
         // must be called quickly after startForegroundService(), even if we end up ignoring the start
-        if (Build.VERSION.SDK_INT >= 29) ServiceCompat.startForeground(this, Cfg.NOTIF_RING, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL);
+        if (Build.VERSION.SDK_INT >= 29) ServiceCompat.startForeground(this, Cfg.NOTIF_RING, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
         else startForeground(Cfg.NOTIF_RING, n);
 
         if (id == null || id.isEmpty()) { stopSelf(); return START_NOT_STICKY; }
@@ -105,12 +104,11 @@ public class RingService extends Service {
         PendingIntent decline = PendingIntent.getBroadcast(this, 3,
             new Intent(this, RingReceiver.class).setAction(Cfg.ACT_DECLINE).putExtra(Cfg.EXTRA_ID, id).putExtra(Cfg.EXTRA_ACK, a),
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        Person caller = new Person.Builder().setName("Your star").setImportant(true).build();
         NotificationCompat.Builder b = new NotificationCompat.Builder(this, Cfg.CH_RING)
             .setSmallIcon(R.drawable.ic_stat_star)
-            .setContentTitle(Cfg.APP_NAME)
-            .setContentText(Cfg.TXT_RING)
-            .setCategory(NotificationCompat.CATEGORY_CALL)
+            .setContentTitle(Cfg.TXT_RING)
+            .setContentText(Cfg.TXT_SUB)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
@@ -119,7 +117,8 @@ public class RingService extends Service {
             .setTimeoutAfter(Cfg.RING_MS + 3000)
             .setFullScreenIntent(fullScreenIntent(id, a), true)
             .setContentIntent(fullScreenIntent(id, a))
-            .setStyle(NotificationCompat.CallStyle.forIncomingCall(caller, decline, answer));
+            .addAction(0, "Watch", answer)
+            .addAction(0, "Dismiss", decline);
         return b.build();
     }
 
@@ -157,7 +156,7 @@ public class RingService extends Service {
         try {
             MediaPlayer mp = new MediaPlayer();
             mp.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
-            AssetFileDescriptor afd = getResources().openRawResourceFd(R.raw.star_ring);
+            AssetFileDescriptor afd = getResources().openRawResourceFd(R.raw.sky_chime);
             mp.setDataSource(afd.getFileDescriptor(), afd.getStartOffset(), afd.getLength());
             afd.close();
             mp.setLooping(true);
@@ -227,13 +226,13 @@ public class RingService extends Service {
         if (!active) { stopSelf(); return; }
         active = false;
         endSound();
-        sendBroadcast(new Intent(Cfg.ACT_ENDED).setPackage(getPackageName()));      // closes the full-screen call screen
+        sendBroadcast(new Intent(Cfg.ACT_ENDED).setPackage(getPackageName()));      // closes the full-screen meteor screen
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE);
         if (missed) Notif.missed(this);
         stopSelf();
     }
 
-    /** Answer / decline pressed on the notification or the call screen. */
+    /** Watch / Dismiss pressed on the notification or the meteor screen. */
     static void reply(Context c, String id, String ack, String state) {
         Ack.send(ack, state);
         stopRing(c, id);

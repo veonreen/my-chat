@@ -84,6 +84,7 @@
     mountSky(anim && !reducedMotion() ? 'out' : null);        // coming back from the chat: the camera pulls out of the planet
     unread(core.totalUnread());
     core.sendVis();
+    coverOff();                                               // (Android app) the sky is drawn: the native cover may go
   }
 
   // ---------- state changes ----------
@@ -130,6 +131,22 @@
     if (Date.now() < holdUntil) { document.body.classList.add('privacy'); return; }   // a file picker / mic prompt is open: blur only
     hide('away');
   }
+  // ---- Android app shell: it covers the screen with a native sky while the app is away. We lock FIRST (synchronously), and only
+  //      tell it "the sky is drawn" two frames after the chat is gone, so the chat is never on screen, not even for one frame. ----
+  const nativeP = () => (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.GalaxyRing) || null;
+  let coverReq = 0;
+  function coverOff() {
+    const my = ++coverReq;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (my !== coverReq || state === 'chat' && !document.hidden && !holdActive()) return;     // never uncover a chat that is open
+      const p = nativeP(); if (p && p.coverOff) { try { p.coverOff({ theme: document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light' }); } catch (e) { /* ignore */ } }
+    }));
+  }
+  const holdActive = () => Date.now() < holdUntil;
+  // cold start on the login screen (no sky yet): uncover shortly after the page has loaded
+  window.addEventListener('load', () => setTimeout(coverOff, 700));
+  window.__gxAway = () => { autoHide(); };                       // called by the app shell the moment the app leaves the screen
+  window.__gxBack = () => { autoHide(); coverOff(); };            // ...and when it comes back: lock, then ask to uncover
   /** Call before opening something that makes the browser blur the page (file picker, camera, mic prompt). */
   function hold(ms) {
     holdUntil = Date.now() + ms;
@@ -254,10 +271,13 @@
       else {
         document.body.classList.remove('privacy');
         if (state === 'decoy' && !sky) mountSky();
+        coverOff();
       }
     });
     window.addEventListener('pagehide', autoHide);
     window.addEventListener('blur', autoHide);
+    window.addEventListener('freeze', autoHide);
+    window.addEventListener('pageshow', (e) => { if (e.persisted) { autoHide(); coverOff(); } });
 
     // touch (phones, tablets)
     const T = { capture: true, passive: true };

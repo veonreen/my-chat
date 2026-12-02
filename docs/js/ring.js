@@ -1,14 +1,14 @@
-/* Galaxy Relax: "Ring" (wake-up call).
- *  - Caller: the bell button in the chat header. Status shown: Ringing / Seen / Declined / No answer.
- *  - Receiver on the web / Windows: full-screen overlay + looping tone that grows louder over 10 s (tab open); a push with
+/* Galaxy Relax: "Sky alert" (the wake-up alert, disguised as a meteor shower; it must never look like a phone call).
+ *  - Sender: the meteor button in the chat header. Status shown: Sent / Seen / Watching / Dismissed / Missed.
+ *  - Receiver on the web / Windows: full-screen meteor screen + looping chime that grows louder over 10 s (tab open); a push with
  *    requireInteraction when the tab is closed (see sw.js).
- *  - Receiver inside the Android app: the NATIVE code rings (full-screen call screen, alarm volume, vibration). The web layer
- *    then stays quiet, so nothing rings twice. This file only talks to the native plugin ("GalaxyRing") for setup + FCM address.
- *  Stealth: every text here is the same disguised line. No names, no message text. */
+ *  - Receiver inside the Android app: the NATIVE code sounds it (full-screen meteor screen, alarm volume, vibration). The web layer
+ *    then stays quiet, so nothing sounds twice. This file only talks to the native plugin ("GalaxyRing") for setup + FCM address.
+ *  Stealth: every text here is the same disguised line. No names, no message text, no "call". */
 (function () {
   const MC = window.MC, { u } = MC, S = MC.S, core = MC.core, api = MC.api;
   const h = u.h;
-  const TXT = '🌙 Your star is calling';          // "🌙 Your star is calling"
+  const TXT = 'Meteor shower is live! 🌠', SUB = 'Best viewing right now';
   const RING_MS = 45000;
 
   // ================= native bridge (Android app only) =================
@@ -30,20 +30,19 @@
   }
 
   // ================= looping tone (web) =================
-  // Same idea as the Android "star" tone: a bright bell phrase, 4 s loop, volume rising over 10 s.
+  // Same idea as the Android "sky chime": glassy bell strikes that ring out, 4 s loop, volume rising over 10 s.
   let ac = null, tone = null;
-  const NOTES = [659.25, 783.99, 880.0, 987.77, 1174.66, 987.77, 880.0, 783.99];
   function bell(ctx, dest, t0, f, g) {
-    const parts = [[1, 1, 2.4], [2.76, 0.38, 4.2], [5.4, 0.16, 7]];
+    const parts = [[1, 1, 1.5], [2, 0.42, 2.2], [3.01, 0.26, 3.2], [4.16, 0.14, 5]];
     for (const [r, a, dec] of parts) {
       const o = ctx.createOscillator(), gn = ctx.createGain();
       o.type = 'sine'; o.frequency.value = f * r;
       gn.gain.setValueAtTime(0.0001, t0); gn.gain.linearRampToValueAtTime(g * a, t0 + 0.004); gn.gain.setTargetAtTime(0, t0 + 0.004, 1 / dec);
-      o.connect(gn); gn.connect(dest); o.start(t0); o.stop(t0 + 1.9);
+      o.connect(gn); gn.connect(dest); o.start(t0); o.stop(t0 + 2.6);
     }
     const b = ctx.createOscillator(), bg = ctx.createGain();     // body one octave below
-    b.type = 'sine'; b.frequency.value = f / 2; bg.gain.setValueAtTime(0.0001, t0); bg.gain.linearRampToValueAtTime(g * 0.5, t0 + 0.004); bg.gain.setTargetAtTime(0, t0 + 0.004, 1 / 3);
-    b.connect(bg); bg.connect(dest); b.start(t0); b.stop(t0 + 1.9);
+    b.type = 'sine'; b.frequency.value = f / 2; bg.gain.setValueAtTime(0.0001, t0); bg.gain.linearRampToValueAtTime(g * 0.5, t0 + 0.004); bg.gain.setTargetAtTime(0, t0 + 0.004, 1 / 1.9);
+    b.connect(bg); bg.connect(dest); b.start(t0); b.stop(t0 + 2.6);
   }
   function startTone() {
     stopTone();
@@ -54,8 +53,10 @@
     master.connect(comp); comp.connect(ctx.destination);
     let next = ctx.currentTime + 0.05;
     const phrase = (t) => {
-      NOTES.forEach((f, i) => bell(ctx, master, t + i * 0.22, f, 0.5));
-      for (let k = 0; k < 3; k++) { const tt = t + 2.0 + k * 0.55; bell(ctx, master, tt, 659.25, 0.55); bell(ctx, master, tt, 987.77, 0.42); bell(ctx, master, tt, 1318.51, 0.36); }
+      [1046.5, 1318.51, 1567.98, 2093].forEach((f, i) => bell(ctx, master, t + i * 0.42, f, i === 3 ? 0.5 : 0.4));      // rising cascade
+      bell(ctx, master, t, 523.25, 0.45);
+      [1760, 1567.98, 1318.51, 1174.66].forEach((f, i) => bell(ctx, master, t + 2.0 + i * 0.3, f, 0.35));              // falling answer
+      [[523.25, 0.45], [783.99, 0.35], [1046.5, 0.4], [1318.51, 0.3]].forEach(([f, g]) => bell(ctx, master, t + 3.05, f, g));   // chord
     };
     phrase(next); next += 4;
     const timer = setInterval(() => { if (next - ctx.currentTime < 1.2) { phrase(next); next += 4; } }, 400);
@@ -81,18 +82,26 @@
   function onKey(e) { if (!cur) return; if (e.key === 'Enter') { e.preventDefault(); answer(); } else if (e.key === 'Escape') { e.preventDefault(); decline(); } }
   function answer() { ack('answered'); dismiss(); try { window.focus(); } catch (e) { /* ignore */ } }
   function decline() { ack('declined'); dismiss(); }
+  /** The animated night sky: twinkling stars and meteors streaking down (pure CSS, see style.css). */
+  function sky() {
+    const r = (a, b) => a + Math.random() * (b - a), box = h('div', { class: 'mt-sky', 'aria-hidden': 'true' });
+    for (let i = 0; i < 46; i++) box.append(h('span', { class: 'mt-st', style: 'left:' + r(0, 100).toFixed(1) + '%;top:' + r(0, 88).toFixed(1) + '%;--d:' + r(2, 5).toFixed(1) + 's;--dl:' + r(0, 4).toFixed(1) + 's' }));
+    for (let i = 0; i < 9; i++) box.append(h('span', { class: 'mt', style: 'left:' + r(40, 120).toFixed(0) + '%;top:' + r(-6, 32).toFixed(0) + '%;width:' + r(110, 260).toFixed(0) + 'px;--d:' + r(1.1, 2.1).toFixed(2) + 's;--dl:' + (i * 0.35 + r(0, 0.6)).toFixed(2) + 's' }));
+    return box;
+  }
   function show(d) {
     if (!d || !d.id || !/^[a-f0-9]{32}$/.test(d.ack || '')) return;
     if (cur && cur.id === d.id) return;
     if (cur) dismiss();
     cur = { id: d.id, ack: d.ack, timer: setTimeout(dismiss, RING_MS) };
     const ov = h('div', { id: 'ring-ov', class: 'ring-ov', role: 'alertdialog', 'aria-label': TXT },
-      h('div', { class: 'ring-orb' }, h('span', { class: 'ring-wave' }), h('span', { class: 'ring-wave w2' }), h('span', { html: u.ic('bellRing'), class: 'ring-ic' })),
+      sky(),
+      h('div', { class: 'ring-brand' }, 'GALAXY RELAX'),
       h('div', { class: 'ring-title' }, TXT),
-      h('div', { class: 'ring-sub' }, 'Answer to wake up'),
+      h('div', { class: 'ring-sub' }, SUB),
       h('div', { class: 'ring-btns' },
-        h('button', { class: 'ring-btn decline', type: 'button', onclick: decline }, h('span', { html: u.ic('close') }), h('b', {}, 'Decline')),
-        h('button', { class: 'ring-btn answer', type: 'button', onclick: answer }, h('span', { html: u.ic('bellRing') }), h('b', {}, 'Answer'))));
+        h('button', { class: 'ring-btn watch', type: 'button', onclick: answer }, 'Watch'),
+        h('button', { class: 'ring-btn dismiss', type: 'button', onclick: decline }, 'Dismiss')));
     document.body.append(ov); requestAnimationFrame(() => ov.classList.add('on'));
     document.addEventListener('keydown', onKey, true);
     startTone();
@@ -103,7 +112,7 @@
   const COOL = 30;
   let coolT = 0, coolLeft = 0, curRing = '', statusT = 0;
   const $ = (id) => document.getElementById(id);
-  const LABEL = { ringing: 'Ringing…', seen: 'Seen', answered: 'Answered', declined: 'Declined', missed: 'No answer' };
+  const LABEL = { ringing: 'Sent', seen: 'Seen', answered: 'Watching', declined: 'Dismissed', missed: 'Missed' };
   function setStatus(text, kind) {
     const el = $('ring-status'); if (!el) return;
     clearTimeout(statusT);
@@ -114,7 +123,7 @@
   function renderBtn() {
     const b = $('btn-ring'); if (!b) return;
     b.disabled = coolLeft > 0; b.classList.toggle('cool', coolLeft > 0);
-    b.title = coolLeft > 0 ? 'Wait ' + coolLeft + ' s' : 'Ring';
+    b.title = coolLeft > 0 ? 'Wait ' + coolLeft + ' s' : 'Send a sky alert';
     let n = b.querySelector('.cd'); if (coolLeft > 0) { if (!n) { n = h('b', { class: 'cd' }); b.append(n); } n.textContent = String(coolLeft); } else if (n) n.remove();
   }
   function startCool(sec) {
@@ -122,7 +131,7 @@
     coolT = setInterval(() => { coolLeft--; renderBtn(); if (coolLeft <= 0) clearInterval(coolT); }, 1000);
   }
   async function ring(test) {
-    if (coolLeft > 0 && !test) return u.toast('Please wait ' + coolLeft + ' s before ringing again');
+    if (coolLeft > 0 && !test) return u.toast('Please wait ' + coolLeft + ' s before sending another');
     u.haptic(12);
     try {
       const r = await api.call('ring', test ? { test: true } : {});
@@ -130,13 +139,13 @@
       if (!test) startCool(r.ring.cooldown || COOL);
       return r;
     } catch (e) {
-      if (e.code === 'too_soon' || e.code === 'too_many') { if (!test) startCool(e.retryIn || COOL); u.toast(e.code === 'too_soon' ? 'Please wait a little before ringing again' : e.message); }
-      else if (e.code === 'no_peer') u.toast('There is nobody to ring yet');
-      else u.toast(e.code === 'network' ? 'No connection. Try again.' : (e.message || 'Could not ring'));
+      if (e.code === 'too_soon' || e.code === 'too_many') { if (!test) startCool(e.retryIn || COOL); u.toast(e.code === 'too_soon' ? 'Please wait a little before sending another' : e.message); }
+      else if (e.code === 'no_peer') u.toast('There is nobody to alert yet');
+      else u.toast(e.code === 'network' ? 'No connection. Try again.' : (e.message || 'Could not send'));
       throw e;
     }
   }
-  api.on('ring', (d) => { if (!isNative) show(d); });                 // inside the Android app the native code rings
+  api.on('ring', (d) => { if (!isNative) show(d); });                 // inside the Android app the native code sounds it
   api.on('ringstop', (d) => { if (cur && d && d.id === cur.id) dismiss(); });
   api.on('ringstate', (d) => { if (!d || !LABEL[d.state]) return; if (d.id !== curRing && d.state === 'ringing') curRing = d.id; if (d.id === curRing) setStatus(LABEL[d.state], d.state); });
 
@@ -158,7 +167,7 @@
     if (!isNative) return u.toast('This is set up in the Android app');
     if (setupEl) setupEl.remove();
     await readSetup();
-    const sheet = h('div', { class: 'ring-setup', role: 'dialog', 'aria-label': 'Wake-up calls' });
+    const sheet = h('div', { class: 'ring-setup', role: 'dialog', 'aria-label': 'Sky event alerts' });
     setupEl = sheet; document.body.append(sheet);
     const close = () => { sheet.remove(); if (setupEl === sheet) setupEl = null; document.removeEventListener('visibilitychange', onVis); };
     const onVis = async () => { if (!document.hidden && setupEl === sheet) { await readSetup(); draw(); } };
@@ -170,18 +179,18 @@
     function draw() {
       const s = setupSt || {};
       sheet.replaceChildren(h('div', { class: 'rs-card' },
-        h('div', { class: 'rs-head' }, h('span', { html: u.ic('bellRing') }), h('b', {}, 'Set up wake-up calls')),
-        h('div', { class: 'muted small rs-lead' }, 'So this phone can ring like a real call, even when it is locked or asleep. Do each step once.'),
-        step(1, 'Notifications', 'Lets the call and alerts appear.', !!s.notifications, 'Allow', async () => { try { await nat('requestNotifications'); } catch (e) { /* ignore */ } await readSetup(); draw(); }),
-        step(2, 'Full-screen calls', 'Lets the call screen open over the lock screen (Android 14+).', !!s.fullScreen, 'Open settings', async () => { try { await nat('openFullScreenSettings'); } catch (e) { /* ignore */ } }),
+        h('div', { class: 'rs-head' }, h('span', { html: u.ic('meteor') }), h('b', {}, 'Sky event alerts')),
+        h('div', { class: 'muted small rs-lead' }, 'So a meteor shower alert can wake this phone, even when it is locked or asleep. Do each step once.'),
+        step(1, 'Notifications', 'Lets the alerts appear.', !!s.notifications, 'Allow', async () => { try { await nat('requestNotifications'); } catch (e) { /* ignore */ } await readSetup(); draw(); }),
+        step(2, 'Full-screen alerts', 'Lets the meteor screen open over the lock screen (Android 14+).', !!s.fullScreen, 'Open settings', async () => { try { await nat('openFullScreenSettings'); } catch (e) { /* ignore */ } }),
         step(3, 'Battery: no limits', 'Stops the phone from putting the app to sleep.', !!s.battery, 'Allow', async () => { try { await nat('requestBatteryExemption'); } catch (e) { /* ignore */ } await readSetup(); draw(); }),
         h('div', { class: 'rs-step rs-brand' },
           h('div', { class: 'rs-n' }, '4'),
           h('div', { class: 'rs-t' }, h('b', {}, 'Auto-start / background'), h('div', { class: 'muted small' }, guideFor(s.brand))),
           h('button', { class: 'rs-fix', type: 'button', onclick: async () => { try { await nat('openAutoStartSettings'); } catch (e) { /* ignore */ } } }, 'Open settings')),
-        h('div', { class: 'muted small rs-lead' }, 'Tip: set the Alarm volume of the phone high. The call rings on the alarm volume, even in silent mode.'),
+        h('div', { class: 'muted small rs-lead' }, 'Tip: set the Alarm volume of the phone high. The alert sounds on the alarm volume, even in silent mode.'),
         h('div', { class: 'rs-actions' },
-          h('button', { class: 'rs-test', type: 'button', onclick: async () => { try { await ring(true); u.toast('Ringing this phone in a moment…'); } catch (e) { /* toast shown */ } } }, 'Ring test'),
+          h('button', { class: 'rs-test', type: 'button', onclick: async () => { try { await ring(true); u.toast('Test alert on its way…'); } catch (e) { /* toast shown */ } } }, 'Test sky alert'),
           h('button', { class: 'rs-close', type: 'button', onclick: () => { MC.LS.set('mychat.ringsetup', 1); close(); } }, allGood(s) ? 'Done' : 'Later'))));
     }
     draw();
@@ -198,11 +207,11 @@
   // ================= Settings rows =================
   function settingsRows(btn) {
     const rows = [
-      h('div', { class: 'set-sec' }, 'Wake-up calls'),
-      h('div', { class: 'muted small pad' }, 'The bell in the chat rings the other phone like a call, even when it is asleep. Max one ring every 30 seconds.'),
+      h('div', { class: 'set-sec' }, 'Sky event alerts'),
+      h('div', { class: 'muted small pad' }, 'The meteor button in the chat sends a loud sky alert to the other phone, even when it is asleep. Max one every 30 seconds.'),
     ];
-    if (isNative) rows.push(btn('bellRing', 'Set up wake-up calls', 'Permissions: notifications, full-screen call, battery, auto-start', () => openSetup()));
-    rows.push(btn('bell', 'Ring test', 'Rings this account’s own devices to check everything works', async () => { try { await ring(true); u.toast('Ring test sent'); } catch (e) { /* toast shown */ } }));
+    if (isNative) rows.push(btn('meteor', 'Sky event alerts', 'Permissions: notifications, full-screen alerts, battery, auto-start', () => openSetup()));
+    rows.push(btn('meteor', 'Test sky alert', 'Sends an alert to this account’s own devices to check everything works', async () => { try { await ring(true); u.toast('Test alert sent'); } catch (e) { /* toast shown */ } }));
     return rows;
   }
   // Notifications switch inside the app = the native permission + the quiet "new star" alert (FCM)

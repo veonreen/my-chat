@@ -174,4 +174,7 @@ public class GalaxyRingPlugin extends Plugin {
 
     /** The app came to the front: stop any ring still going (the person is here). */
     @PluginMethod public void stopRing(PluginCall call) { RingService.stopRing(ctx(), null); call.resolve(); }
+
+    /** The page has drawn the sky: remove the privacy cover (and remember the theme colour for next time). */
+    @PluginMethod public void coverOff(PluginCall call) { MainActivity.coverOff(call.getString("theme")); call.resolve(); }
 }

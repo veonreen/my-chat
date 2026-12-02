@@ -22,9 +22,10 @@ final class Notif {
         if (Build.VERSION.SDK_INT < 26) return;
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         if (nm == null) return;
-        NotificationChannel ring = new NotificationChannel(Cfg.CH_RING, "Wake-up calls", NotificationManager.IMPORTANCE_HIGH);
-        ring.setDescription("Rings when your star wakes you up");
-        ring.setSound(null, null);                 // the ring service plays the tone itself (alarm volume)
+        try { nm.deleteNotificationChannel(Cfg.CH_OLD_RING); } catch (Exception ignored) { /* ignore */ }
+        NotificationChannel ring = new NotificationChannel(Cfg.CH_RING, "Sky events", NotificationManager.IMPORTANCE_HIGH);
+        ring.setDescription("Sky event alerts");
+        ring.setSound(null, null);                 // the alert service plays the chime itself (alarm volume)
         ring.enableVibration(false);               // ...and vibrates itself
         ring.setLockscreenVisibility(android.app.Notification.VISIBILITY_PUBLIC);
         ring.setShowBadge(false);

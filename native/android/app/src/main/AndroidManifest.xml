@@ -28,7 +28,7 @@
 
         </activity>
 
-        <!-- Wake-up call: the full-screen call screen (over the lock screen), the ring service and the Decline button -->
+        <!-- Sky event alert: the full-screen meteor screen (over the lock screen), the alert service and the Dismiss button -->
         <activity
             android:name=".RingActivity"
             android:exported="false"
@@ -43,7 +43,7 @@
         <service
             android:name=".RingService"
             android:exported="false"
-            android:foregroundServiceType="phoneCall" />
+            android:foregroundServiceType="mediaPlayback" />
 
         <receiver
             android:name=".RingReceiver"
@@ -79,8 +79,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL" />
-    <uses-permission android:name="android.permission.MANAGE_OWN_CALLS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 

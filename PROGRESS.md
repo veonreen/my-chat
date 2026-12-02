@@ -37,3 +37,22 @@ Updated after every step. If the session breaks: read this, continue at "NEXT".
 
 ## Blockers
 - none
+
+## v7.0.0 BrainSkillz (new task, started 2026-12-02)
+- [x] Phase 1: research + game design doc + level plan -> `design/PHASE1-GDD.md` (local only, gitignored: repo is public).
+- [x] Phase 1 approved (D1 no login wall, D2 async same-seed 1v1, D3 Brains 5/1/2, D4 indigo #2B2D6E). Extra: sign-in must look like a normal game account.
+- [x] Phase 2 built: mockup artifact (local source `design/mockups/`, gitignored) with 11 mobile screens + 3 desktop, Light/Dark, 4 mascots (Pip, Kiko, Nimbo, Orbi), 6 tones: 3 code-made (`tools/make-romance.cjs`) + 3 CC0 recordings (Kistol: Forget Me Not, Snowfall; Aureolus_Omicron: music box cute tune; OpenGameArt, CC0).
+- [x] Owner decided (autonomous brief): REDESIGN (mockups too cluttered). Kiko only (simplified, on Home/Results/level-up/alert). Alert tone R1 "Forget Me Not", music R2 "Snowfall" (CC0, Kistol, OpenGameArt) -> `docs/audio/*.mp3`. Luxury design system (Paper/Ink/saffron, Fraunces + Inter Tight self-hosted `docs/fonts`). 1v1 async same-seed, Brains 5/1/2, sign-in optional, redeem code only when signed in.
+
+## v7.0.0 BUILD LOG (autonomous run, started 2026-12-02)
+Decisions (studio-lead calls, logged):
+- Game code = classic scripts under `docs/js/game/` (namespace `window.BS`), CSS `docs/css/game.css` scoped to `#game`. Chat CSS/JS untouched except texts + hooks.
+- Mistakes cost TIME (timer bar shortens), no visible lives (clutter budget: gameplay = puzzle + round dots + timer bar only).
+- Game progress lives in `localStorage bs.*` (survives chat logout). Server sync = new tables only, merge: stars/xp max, wallet (brains/streak/freezes) last-write-wins.
+- Kiko simplified: fox cub, cream tail tip (no bulb), flat shapes, no outlines.
+- Zone names: Sunrise, Meadow, Harbour, Forest, Dunes, Canyon, Glacier, Old Town, Night Sky, Summit (no "neon").
+- Rotation adapts to finished games only (`BS.engine.available()`).
+Steps: [x] 1 tokens/fonts/icons/Kiko/audio/shell/tabs/sign-in  [x] 2 engine/map/results/brains/daily/sync (server/game.js + test/game.js 29/29)  [x] 3 all 10 games written  [x] 4 1v1 (versus.js), settings, about  [~] 5 stealth+rename+alerts (web done; Android sources done, APK pending)  [ ] tests  [ ] deploy
+- Alerts: ring.js/sw.js now "⏰ Your daily challenge ends soon!", Play/Later, Kiko overlay, R1 tone (mp3, synth fallback). Message push "🧩 New level unlocked!". Android: RingActivity redrawn (Paper/Ink, Kiko PNG from tools/make-icons.cjs), tone res/raw/forget_me_not.mp3, channel challenge_v1, label BrainSkillz, versionCode 7000.
+- Tests: tools/ui-test/bs7.cjs = new UI test (game -> sign in -> redeem -> chat, privacy, alert, 1v1, bot level). Old ui5.cjs / privacy.cjs target the pre-v7 login/sky flow: LEGACY, kept for reference only.
+- [ ] Phase 4 test/deploy/APK `release/BrainSkillz-7.0.0.apk`.

@@ -27,3 +27,6 @@ server/secrets/
 firebase-service-account.json
 fcm-sa.json
 google-services.json
+
+# Private design docs (repo is public)
+design/

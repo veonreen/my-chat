@@ -1,15 +1,36 @@
-# 🌌 Galaxy Relax (MyChat) — Private Encrypted Chat, ek 3D relax app ke peeche chhupa hua — v5
+# 🧠 BrainSkillz (pehle Galaxy Relax / MyChat) — brain-training game ke peeche chhupa private chat — v7
 
-Bahar se ye ek shaant **3D relax app** hai (tairte hue planets, baadal ya raat ka aasmaan). Andar **sirf 2 log** ka private chat hai.
+Bahar se ye ek **brain-training game** hai (10 mini-games, 100 levels, Kiko lomdi mascot). Andar **sirf 2 log** ka private chat hai.
 Messages, photos, files aur profile **aapke browser me hi encrypt** hote hain. Server ko sirf ciphertext milta hai.
-
-Ek khufiya **unlock code** type karne par asli chat khulta hai, aur app chhodte hi wapas aasmaan dikhne lagta hai.
 
 🌐 **Live app:** https://veonreen.github.io/my-chat/
 🖥️ **Backend (VPS):** https://chat.srv1898582.hstgr.cloud
 📦 **Code:** https://github.com/veonreen/my-chat
 
 **Poora app UI English me hai. Ye README Hinglish me hai.**
+
+---
+
+## 🧩 v7 me kya naya hai (BrainSkillz)
+
+- **Naya naam + icon:** BrainSkillz (Kiko fox). Android app ka naam bhi BrainSkillz. Package/keystore **wahi** hai, isliye purane app ke upar **update** ho jata hai.
+- **Game pehle:** app kholte hi game dikhta hai (Home, Levels, Versus, Me). **10 games:** Tap in Sequence, Odd One Out, Memory Grid, Match the Correct Items, Colour Shade, Is This Correct?, Reflex, Balance Logic, Match the Picture, Maze. **100 levels** (10 zones x 10), har 10vi level boss. Har level seed se banta hai, to fair aur seekhne layak hai.
+- **Brains** (start 5): retry = 1 Brain, skip = 2 Brains. Naye star par +1. Daily challenge +3 Brains. Streak + Streak Freeze. Kabhi kabhi bonus chest.
+- **Sign-in optional:** "Sign in to sync" se progress sync hota hai. Bina sign-in ke bhi game chalta hai (local).
+- **Versus (1v1):** dost ko challenge bhejo. Dono ko **same level, same seed**. Jiska score zyada wo jeete (tie me jo tez). Async: jab time mile tab khelo. Server par naye tables: `game_state, game_levels, game_daily, game_matches` (chat tables ko nahi chhua).
+- **Chat kholne ka tareeka:** Game me **Me → Settings → Redeem code** me apna unlock code daalo (sirf **sign-in ke baad** kaam karta hai). Galat code = "Invalid code". Sahi code = hidden chat. Code README/repo me nahi hai.
+- **Chhupne ke tareeke wahi:** app chhodte hi / shake / 3 second hold = chat DOM se hata kar game dikhta hai. FLAG_SECURE + native cover bhi wahi.
+- **Alerts (disguised):** message aane par "🧩 New level unlocked!". Wake-up alert ab "⏰ Your daily challenge ends soon!" (Kiko wali full-screen, buttons **Play / Later**, tone "Forget Me Not" jo 10 sec me dheere se tez hoti hai). Kahin "call/ring/sky" shabd nahi. Settings me: **Challenge alerts** (permissions wizard) aur **Test challenge alert**.
+- **Music/SFX:** Snowfall (low volume), Settings me Music/Sound toggle. Credits: About me (CC0, Kistol via OpenGameArt).
+- **Design:** Light/Dark, Fraunces + Inter Tight fonts (self-hosted), saffron accent, spring animations.
+
+### Tests (v7)
+`node server/test/game.js` (sync + 1v1, 29 checks) aur baaki server suites; `tools/ui-test/bs7.cjs` (game -> sign-in -> redeem -> chat, privacy, alert, 1v1, level bot); `tools/ui-test/bot.cjs` (bot saare 100 levels khelta hai). Purane `ui5.cjs` / `privacy.cjs` pre-v7 flow ke liye the (legacy).
+
+### Abhi nahi bana (next steps)
+Colour Shade ka "sort" mode, Comeback challenge, Versus me live rematch, level-wise leaderboard.
+
+> Neeche ka text v6 tak ka hai. Jahan "Galaxy Relax / aasmaan / sky / meteor" likha hai, wahan ab **BrainSkillz / game / challenge alert** samjho (technical details wahi hain).
 
 ---
 
@@ -216,7 +237,7 @@ TEST_NODE_MODULES=<puppeteer-core wala folder> node tools/ui-test/ui5.cjs
 
 ---
 
-## 📱 Android app + Sky alert (wake-up alert)
+## 📱 Android app + Challenge alert (wake-up alert; v6 me "Sky alert")
 
 **Kaise kaam karta hai (simple):** Chat ke header me **meteor wala button** hai. Dabate hi aapka server Google ke **FCM** ko ek chhota *data-only* message bhejta hai (sirf ek code, koi naam/text nahi). Doosre phone ka app jaag kar **"Meteor shower is live! 🌠"** screen dikhata hai, jisme **"Best viewing right now"** likha hota hai. Ye **phone call jaisa bilkul nahi dikhta**: koi caller, koi hara/laal button nahi. Screen par raat ka aasmaan hai, taare jhilmilate hain aur ulka-pind (meteors) giri jaate hain.
 

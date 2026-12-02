@@ -76,7 +76,7 @@ const waitEv = (s, ev, pred = () => true, ms = 3000) => new Promise((res) => {
   console.log('\n[push payload]');
   // (push delivery itself is covered by test/push.js; here we only make sure the server code carries no sender/text)
   const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
-  t('push payload is the generic star text', /A new star is shining/.test(src) && !/from\.username/.test(src));
+  t('push payload is the generic level text', /New level unlocked/.test(src) && !/from.username/.test(src));
 
   sa.close(); sb.close(); srv.kill();
   console.log(`\n${pass} passed, ${fail} failed`);

@@ -17,7 +17,7 @@
   const REACTIONS = ['😂', '🔥', '👍', '😮', '😢', '❤️'];
 
   MC.showScreen = function (name) {
-    ['splash', 'auth', 'keyscreen', 'neterr', 'app', 'decoy'].forEach((id) => {
+    ['game', 'app'].forEach((id) => {
       const n = document.getElementById(id);
       if (n) n.classList.toggle('hidden', id !== name);
     });
@@ -999,7 +999,7 @@
       h('label', { class: 'fld' }, h('span', {}, 'Current code'), cur),
       h('label', { class: 'fld' }, h('span', {}, 'New code'), nw),
       h('label', { class: 'fld' }, h('span', {}, 'Confirm new code'), cf),
-      h('div', { class: 'muted small' }, 'The code is also the encryption key, so every message, reaction and file is re-encrypted with the new one. Your companion is asked for the new code the next time they open the sky. Tell them the code yourself: it is never sent anywhere.'),
+      h('div', { class: 'muted small' }, 'The code is also the encryption key, so every message, reaction and file is re-encrypted with the new one. Your companion is asked for the new code the next time they open the game. Tell them the code yourself: it is never sent anywhere.'),
       steps, save);
     const mod = openModal({ title: 'Change secret code', cls: 'profile', body: [form] });
     const fail = (m) => { err.textContent = m; err.classList.remove('hidden'); err.style.animation = 'none'; void err.offsetWidth; err.style.animation = ''; };
@@ -1050,7 +1050,7 @@
       ...MC.ring.settingsRows(btn),
       h('div', { class: 'set-sec' }, 'Stealth Mode'),
       h('div', { class: 'muted small pad' }, 'This area hides at once when you leave the app, switch tabs or the screen turns off. To hide it yourself, shake the phone or press and hold the header (or an empty part of the conversation) for 3 seconds.'),
-      sw('Shake to hide', 'Shake the phone to jump back to the sky', () => S.settings.shake !== false, async (on) => { S.settings.shake = on; core.saveSettings(); if (on) { const r = await MC.stealth.askMotion(); if (r === 'denied') u.toast('Motion access was declined'); } }),
+      sw('Shake to hide', 'Shake the phone to jump back to the game', () => S.settings.shake !== false, async (on) => { S.settings.shake = on; core.saveSettings(); if (on) { const r = await MC.stealth.askMotion(); if (r === 'denied') u.toast('Motion access was declined'); } }),
       btn('key', 'Change secret code', 'The code you type in the “Name your planet” box. It is also the encryption key.', () => openChangeCode()),
       h('div', { class: 'set-sec' }, 'Security'),
       h('div', { class: 'muted small pad' }, 'You log in once a day: the login lasts until midnight. The chat hides itself whenever you leave the app, and the unlock code is asked again every time. It is never stored on this device.'),
@@ -1058,10 +1058,10 @@
       btn('lock', 'Lock now', 'Forgets the unlock code. Alerts keep working', () => core.lockNow()),
       btn('edit', 'Change password', 'Your login password only. The unlock code stays the same.', () => openChangePassword()),
     ];
-    if (ui.installEvt) rows.push(btn('download', 'Install Galaxy Relax', 'Add it to your home screen', async () => { ui.installEvt.prompt(); ui.installEvt = null; }));
+    if (ui.installEvt) rows.push(btn('download', 'Install BrainSkillz', 'Add it to your home screen', async () => { ui.installEvt.prompt(); ui.installEvt = null; }));
     else if (/iphone|ipad/i.test(navigator.userAgent) && !window.navigator.standalone) rows.push(h('div', { class: 'muted small pad' }, 'iPhone: in Safari tap Share, then “Add to Home Screen”, to install the app.'));
     rows.push(btn('logout', 'Log out', null, () => confirmBox({ title: 'Log out?', text: 'This removes alerts and all other data from this device. You will log in and type your unlock code again next time.', ok: 'Log out', danger: true }).then((y) => { if (y) core.logout(); }), true));
-    rows.push(h('div', { class: 'muted small pad' }, 'Galaxy Relax v' + (window.MYCHAT_VERSION || '?')));
+    rows.push(h('div', { class: 'muted small pad' }, 'BrainSkillz v' + (window.MYCHAT_VERSION || '?')));
     openModal({ title: 'Settings', cls: 'tall', body: [h('div', { class: 'set-list' }, rows)] });
   }
 
@@ -1083,7 +1083,7 @@
         { icon: 'person', label: 'Profile', fn: openProfile },
         { icon: 'star', label: 'Starred messages', fn: openStarred },
         { icon: 'settings', label: 'Settings', fn: openSettings },
-        { icon: 'moonStar', label: 'Back to the sky', fn: () => MC.stealth.hide('panic') },
+        { icon: 'moonStar', label: 'Back to the game', fn: () => MC.stealth.hide('panic') },
         { icon: 'lock', label: 'Lock', fn: () => core.lockNow() },
         { icon: 'logout', label: 'Log out', danger: true, fn: () => confirmBox({ title: 'Log out?', text: 'This removes alerts and all other data from this device.', ok: 'Log out', danger: true }).then((y) => { if (y) core.logout(); }) },
       ], { x: r.right, y: r.bottom + 4, right: true });
@@ -1103,7 +1103,7 @@
         { icon: 'person', label: 'Contact info', fn: openContact },
         { icon: 'search', label: 'Search', fn: openMsgSearch },
         { icon: 'star', label: 'Starred messages', fn: openStarred },
-        { icon: 'moonStar', label: 'Back to the sky', fn: () => MC.stealth.hide('panic') },
+        { icon: 'moonStar', label: 'Back to the game', fn: () => MC.stealth.hide('panic') },
       ], { x: r.right, y: r.bottom + 4, right: true });
     });
     el.msClose.addEventListener('click', () => closeMsgSearch());

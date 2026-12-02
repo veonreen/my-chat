@@ -3,34 +3,30 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Galaxy Relax</title>
+<title>BrainSkillz</title>
 <style>
-  :root { color-scheme: light dark; --bg: #FBF7F2; --ink: #3A2F2F; --muted: #8C7B78; --rose: #C98A8A; --gold: #C9A55C; }
-  @media (prefers-color-scheme: dark) { :root { --bg: #0A0A0C; --ink: #F1E8DA; --muted: #9A8F80; --rose: #D4A5A5; --gold: #D9B96E; } }
+  :root { color-scheme: light dark; --bg: #F6F2EA; --ink: #1C1E3A; --muted: #6B6A75; --acc: #E8742A; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #14152B; --ink: #F2EDE4; --muted: #A9A8B8; --acc: #E8742A; } }
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; background: var(--bg); color: var(--ink); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   main { min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 32px 28px; gap: 14px; }
-  .orb { width: 92px; height: 92px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff8, transparent 40%), linear-gradient(135deg, var(--rose), var(--gold)); box-shadow: 0 0 60px #c98a8a55; animation: float 5s ease-in-out infinite; }
-  @keyframes float { 50% { transform: translateY(-10px); } }
-  h1 { font-size: 22px; font-weight: 600; margin: 10px 0 0; letter-spacing: .2px; }
+  h1 { font-size: 22px; font-weight: 600; margin: 10px 0 0; letter-spacing: -.01em; font-family: Georgia, serif; }
   p { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.5; max-width: 300px; }
-  button { margin-top: 18px; border: 0; border-radius: 999px; padding: 14px 34px; font-size: 16px; font-weight: 600; color: #fff; background: linear-gradient(135deg, var(--rose), var(--gold)); }
+  button { margin-top: 18px; border: 0; border-radius: 16px; padding: 14px 34px; font-size: 16px; font-weight: 600; color: #fff; background: var(--acc); }
   button:active { transform: scale(.97); }
-  @media (prefers-reduced-motion: reduce) { .orb { animation: none; } }
 </style>
 </head>
 <body>
 <main>
-  <div class="orb" aria-hidden="true"></div>
-  <h1>The sky is out of reach</h1>
-  <p id="msg">Galaxy Relax can't connect right now. Check your internet and try again.</p>
+    <h1>No connection</h1>
+  <p id="msg">BrainSkillz can't connect right now. Check your internet and try again.</p>
   <button id="retry" type="button">Try again</button>
 </main>
 <script>
   var URL_LIVE = 'https://veonreen.github.io/my-chat/';
   function go() { document.getElementById('msg').textContent = 'Reconnecting…'; location.replace(URL_LIVE); }
   document.getElementById('retry').addEventListener('click', go);
-  window.addEventListener('online', go);   // internet came back: open the sky by itself
+  window.addEventListener('online', go);   // internet came back: reopen by itself
 </script>
 </body>
 </html>

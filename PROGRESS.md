@@ -56,3 +56,10 @@ Steps: [x] 1 tokens/fonts/icons/Kiko/audio/shell/tabs/sign-in  [x] 2 engine/map/
 - Alerts: ring.js/sw.js now "⏰ Your daily challenge ends soon!", Play/Later, Kiko overlay, R1 tone (mp3, synth fallback). Message push "🧩 New level unlocked!". Android: RingActivity redrawn (Paper/Ink, Kiko PNG from tools/make-icons.cjs), tone res/raw/forget_me_not.mp3, channel challenge_v1, label BrainSkillz, versionCode 7000.
 - Tests: tools/ui-test/bs7.cjs = new UI test (game -> sign in -> redeem -> chat, privacy, alert, 1v1, bot level). Old ui5.cjs / privacy.cjs target the pre-v7 login/sky flow: LEGACY, kept for reference only.
 - [ ] Phase 4 test/deploy/APK `release/BrainSkillz-7.0.0.apk`.
+
+## v7.0.0 STATUS (end of autonomous run, 2026-12-02)
+- Committed locally: 70d5189 + 6f102ba (Dockerfile now copies game.js: without it the container would crash). NOT pushed, NOT deployed.
+- Passed: server suites (e2e 47, react 15, rekey 30, chpw 17, push 9, session 8, retention 32, ring 46, game 29), bs7 UI test 28/28, bot 100/100 levels (run before the last CSS class renames in memory.js/match.js).
+- NOT re-run on final code: full bot 1-100 (the OS killed it for low memory; not restarted). Deploy was held back for that reason.
+- APK built + signed with the same keystore: release/BrainSkillz-7.0.0.apk (versionCode 7000, signer sha256 0b5afc5e...cea8).
+- To finish: run `LEVELS=1-100 PAR=2 node tools/ui-test/bot.cjs` (needs TEST_NODE_MODULES), then backup (`sudo /docker/mychat/backup.sh`), tar server/ -> scp -> `docker compose build && up -d` (mychat only), then `git push`.

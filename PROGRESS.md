@@ -29,7 +29,7 @@ Updated after every step. If the session breaks: read this, continue at "NEXT".
 ## NEXT (owner)
 1. Install 6.2.0 over 6.1.0 on both phones (same signature). Open Settings -> Sky event alerts and redo the permission steps if asked.
 2. Run the phone tests in README (privacy A1-A5, sky alert B1-B8).
-3. Back up the keystore folder (`C:UsersAushikayagalaxyrelax-keystore`).
+3. Back up the keystore folder (`C:/Users/Aushikaya/galaxyrelax-keystore/`).
 
 ## Not verifiable here (needs real phones)
 - Native cover/FLAG_SECURE on a real device (no emulator/phone here: Java compiled + packaged only), real FCM latency, OEM battery killers, Android 14 full-screen intent, loudness.

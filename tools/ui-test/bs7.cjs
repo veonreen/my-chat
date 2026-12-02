@@ -25,7 +25,7 @@ const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
     if (!f.startsWith(path.join(ROOT, 'docs')) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { s.statusCode = 404; return s.end('nf'); }
     s.setHeader('Content-Type', MIME[path.extname(f)] || 'application/octet-stream'); s.setHeader('Service-Worker-Allowed', '/'); fs.createReadStream(f).pipe(s);
   }).listen(WEB_PORT);
-  await sleep(4500);
+  for (let i = 0; i < 60; i++) { try { if ((await fetch(`http://127.0.0.1:${API_PORT}/health`)).ok) break; } catch (e) { /* not up yet */ } await sleep(500); }
   const browser = await puppeteer.launch({ executablePath: process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: 'new', args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
   const errs = [];
   const MOBILE = { width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
@@ -50,7 +50,7 @@ const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
     await p.evaluate(() => { const b = [...document.querySelectorAll('.sheet .btn.link')].find((x) => /Create an account/.test(x.textContent)); b.click(); });
     await p.type('#f-user', user); await p.type('#f-name', name); await p.type('#f-pass', 'secret-pass-1');
     await p.click('[data-act=signin-go]');
-    await wf(p, () => BS.sync.signedIn() && MC.S.running, 40000);
+    await wf(p, () => BS.sync.signedIn() && MC.S.running, 40000).catch(async (e) => { console.log('   signup stuck:', JSON.stringify(await p.evaluate(() => ({ si: BS.sync.signedIn(), run: MC.S.running, off: BS.ui.offline, err: (document.querySelector('.sheet .err') || {}).textContent, toast: (document.querySelector('.toast') || {}).textContent, conn: MC.api.connected, tok: !!MC.api.token })))); throw e; });
   }
   async function redeem(p, code) {
     await p.evaluate(() => { BS.ui.closeAll && BS.ui.closeAll(); BS.ui.openRedeem(); });

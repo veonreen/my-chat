@@ -23,7 +23,13 @@ Updated after every step. If the session breaks: read this, continue at "NEXT".
 - APK 6.2.0 built (versionCode 6200), signer SHA-256 0b5afc5e...cea8 = same as 6.0.0/6.1.0. `release/GalaxyRelax-6.2.0.apk`.
 
 ## Deploy status
-- [ ] commit (secret scan first) - [ ] VPS backup - [ ] server rebuild (mychat only) - [ ] web push (Pages 6.2.0 / galaxy-v10)
+- [x] commit b1fa881 (secret scan clean) - [x] VPS backup mychat-2026-12-02-0808 - [x] server rebuilt, mychat container only (FCM: on, healthy, data intact: 1152 msgs, 2 users; n8n/Evolution/Traefik untouched) - [x] web pushed: Pages serves 6.2.0 / galaxy-v10
+- [x] APK: `release/GalaxyRelax-6.2.0.apk`
+
+## NEXT (owner)
+1. Install 6.2.0 over 6.1.0 on both phones (same signature). Open Settings -> Sky event alerts and redo the permission steps if asked.
+2. Run the phone tests in README (privacy A1-A5, sky alert B1-B8).
+3. Back up the keystore folder (`C:UsersAushikayagalaxyrelax-keystore`).
 
 ## Not verifiable here (needs real phones)
 - Native cover/FLAG_SECURE on a real device (no emulator/phone here: Java compiled + packaged only), real FCM latency, OEM battery killers, Android 14 full-screen intent, loudness.

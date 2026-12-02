@@ -63,3 +63,10 @@ Steps: [x] 1 tokens/fonts/icons/Kiko/audio/shell/tabs/sign-in  [x] 2 engine/map/
 - NOT re-run on final code: full bot 1-100 (the OS killed it for low memory; not restarted). Deploy was held back for that reason.
 - APK built + signed with the same keystore: release/BrainSkillz-7.0.0.apk (versionCode 7000, signer sha256 0b5afc5e...cea8).
 - To finish: run `LEVELS=1-100 PAR=2 node tools/ui-test/bot.cjs` (needs TEST_NODE_MODULES), then backup (`sudo /docker/mychat/backup.sh`), tar server/ -> scp -> `docker compose build && up -d` (mychat only), then `git push`.
+
+## v7.0.0 DEPLOYED (2026-12-02)
+- [x] Bot 1-100 in 4 batches (PAR=1): 100/100. bs7 28/28 (test now waits for /health instead of a fixed sleep: it was flaky when the machine was busy). Server suites all pass. Secret scan clean.
+- [x] VPS backup mychat-2026-12-02-1133. Server rebuilt, mychat container only (healthy, FCM on, "BrainSkillz v7"); n8n/Evolution/Traefik untouched.
+- [x] Web pushed (commit 26286c7): Pages serves 7.0.0 / SW cache bs-v1.
+- [x] APK: release/BrainSkillz-7.0.0.apk (same keystore).
+- NEXT (owner): install APK on both phones, run the phone tests in README (redeem, hide/shake, alert, versus). Not built: Colour Shade "sort" mode, Comeback challenge.

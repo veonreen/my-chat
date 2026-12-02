@@ -195,7 +195,7 @@ Naya version sab devices par bhejna ho to `docs/sw.js` me `CACHE = 'galaxy-vN'` 
 **Backend** (`server/`):
 ```bash
 cd server
-tar czf /tmp/s.tgz --exclude=node_modules --exclude=data --exclude=test package.json package-lock.json server.js backup.js Dockerfile docker-compose.yml .dockerignore
+tar czf /tmp/s.tgz --exclude=node_modules --exclude=data --exclude=test package.json package-lock.json server.js fcm.js game.js backup.js Dockerfile docker-compose.yml .dockerignore
 scp -i ~/.ssh/mychat_vps /tmp/s.tgz mychat@<VPS-IP>:/docker/mychat/src.tgz
 ssh -i ~/.ssh/mychat_vps mychat@<VPS-IP> 'cd /docker/mychat && tar xzf src.tgz && rm src.tgz && sudo docker compose build && sudo docker compose up -d'
 ```

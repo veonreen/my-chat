@@ -27,7 +27,7 @@
   // ================= Theme: Light (default), Dark, Auto =================
   // Auto = Light from 6 AM to 7 PM, Dark at night.
   const THEMES = ['light', 'dark', 'auto'];
-  const THEME_BAR = { light: '#F6F2EA', dark: '#14152B' };
+  const THEME_BAR = { light: '#FBF7F2', dark: '#0A0A0C' };
   const resolvedTheme = () => {
     const t = THEMES.includes(S.settings.theme) ? S.settings.theme : 'light';
     if (t !== 'auto') return t;
@@ -72,7 +72,7 @@
 
   // Stealth: the tab/app title is always the app name and no unread badge is ever shown on the icon.
   function updateTitle() {
-    document.title = 'BrainSkillz';
+    document.title = 'Galaxy Relax';
     try { if (navigator.clearAppBadge) navigator.clearAppBadge(); } catch (e) { /* ignore */ }
   }
   function refreshUI() {
@@ -535,8 +535,8 @@
     if (chatOpen && S.current === last.from && MC.fx) MC.fx.wordFx(last.t);
     if (!active && S.settings.notif && !(S.pushOn && document.hidden) && 'Notification' in window && Notification.permission === 'granted') {
       // Stealth: always the same text. No sender, no message text, no "chat".
-      const title = 'BrainSkillz';
-      const opts = { body: '🧩 New level unlocked!', icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: 'star', renotify: true };
+      const title = 'Galaxy Relax';
+      const opts = { body: '🌟 A new star is shining', icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: 'star', renotify: true };
       if (navigator.serviceWorker && navigator.serviceWorker.controller) {
         navigator.serviceWorker.ready.then((reg) => reg.showNotification(title, opts)).catch(() => {});
       } else {

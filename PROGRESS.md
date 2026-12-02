@@ -38,39 +38,7 @@ Updated after every step. If the session breaks: read this, continue at "NEXT".
 ## Blockers
 - none
 
-## v7.0.0 BrainSkillz (new task, started 2026-12-02)
-- [x] Phase 1: research + game design doc + level plan -> `design/PHASE1-GDD.md` (local only, gitignored: repo is public).
-- [x] Phase 1 approved (D1 no login wall, D2 async same-seed 1v1, D3 Brains 5/1/2, D4 indigo #2B2D6E). Extra: sign-in must look like a normal game account.
-- [x] Phase 2 built: mockup artifact (local source `design/mockups/`, gitignored) with 11 mobile screens + 3 desktop, Light/Dark, 4 mascots (Pip, Kiko, Nimbo, Orbi), 6 tones: 3 code-made (`tools/make-romance.cjs`) + 3 CC0 recordings (Kistol: Forget Me Not, Snowfall; Aureolus_Omicron: music box cute tune; OpenGameArt, CC0).
-- [x] Owner decided (autonomous brief): REDESIGN (mockups too cluttered). Kiko only (simplified, on Home/Results/level-up/alert). Alert tone R1 "Forget Me Not", music R2 "Snowfall" (CC0, Kistol, OpenGameArt) -> `docs/audio/*.mp3`. Luxury design system (Paper/Ink/saffron, Fraunces + Inter Tight self-hosted `docs/fonts`). 1v1 async same-seed, Brains 5/1/2, sign-in optional, redeem code only when signed in.
-
-## v7.0.0 BUILD LOG (autonomous run, started 2026-12-02)
-Decisions (studio-lead calls, logged):
-- Game code = classic scripts under `docs/js/game/` (namespace `window.BS`), CSS `docs/css/game.css` scoped to `#game`. Chat CSS/JS untouched except texts + hooks.
-- Mistakes cost TIME (timer bar shortens), no visible lives (clutter budget: gameplay = puzzle + round dots + timer bar only).
-- Game progress lives in `localStorage bs.*` (survives chat logout). Server sync = new tables only, merge: stars/xp max, wallet (brains/streak/freezes) last-write-wins.
-- Kiko simplified: fox cub, cream tail tip (no bulb), flat shapes, no outlines.
-- Zone names: Sunrise, Meadow, Harbour, Forest, Dunes, Canyon, Glacier, Old Town, Night Sky, Summit (no "neon").
-- Rotation adapts to finished games only (`BS.engine.available()`).
-Steps: [x] 1 tokens/fonts/icons/Kiko/audio/shell/tabs/sign-in  [x] 2 engine/map/results/brains/daily/sync (server/game.js + test/game.js 29/29)  [x] 3 all 10 games written  [x] 4 1v1 (versus.js), settings, about  [~] 5 stealth+rename+alerts (web done; Android sources done, APK pending)  [ ] tests  [ ] deploy
-- Alerts: ring.js/sw.js now "⏰ Your daily challenge ends soon!", Play/Later, Kiko overlay, R1 tone (mp3, synth fallback). Message push "🧩 New level unlocked!". Android: RingActivity redrawn (Paper/Ink, Kiko PNG from tools/make-icons.cjs), tone res/raw/forget_me_not.mp3, channel challenge_v1, label BrainSkillz, versionCode 7000.
-- Tests: tools/ui-test/bs7.cjs = new UI test (game -> sign in -> redeem -> chat, privacy, alert, 1v1, bot level). Old ui5.cjs / privacy.cjs target the pre-v7 login/sky flow: LEGACY, kept for reference only.
-- [ ] Phase 4 test/deploy/APK `release/BrainSkillz-7.0.0.apk`.
-
-## v7.0.0 STATUS (end of autonomous run, 2026-12-02)
-- Committed locally: 70d5189 + 6f102ba (Dockerfile now copies game.js: without it the container would crash). NOT pushed, NOT deployed.
-- Passed: server suites (e2e 47, react 15, rekey 30, chpw 17, push 9, session 8, retention 32, ring 46, game 29), bs7 UI test 28/28, bot 100/100 levels (run before the last CSS class renames in memory.js/match.js).
-- NOT re-run on final code: full bot 1-100 (the OS killed it for low memory; not restarted). Deploy was held back for that reason.
-- APK built + signed with the same keystore: release/BrainSkillz-7.0.0.apk (versionCode 7000, signer sha256 0b5afc5e...cea8).
-- To finish: run `LEVELS=1-100 PAR=2 node tools/ui-test/bot.cjs` (needs TEST_NODE_MODULES), then backup (`sudo /docker/mychat/backup.sh`), tar server/ -> scp -> `docker compose build && up -d` (mychat only), then `git push`.
-
-## v7.0.0 DEPLOYED (2026-12-02)
-- [x] Bot 1-100 in 4 batches (PAR=1): 100/100. bs7 28/28 (test now waits for /health instead of a fixed sleep: it was flaky when the machine was busy). Server suites all pass. Secret scan clean.
-- [x] VPS backup mychat-2026-12-02-1133. Server rebuilt, mychat container only (healthy, FCM on, "BrainSkillz v7"); n8n/Evolution/Traefik untouched.
-- [x] Web pushed (commit 26286c7): Pages serves 7.0.0 / SW cache bs-v1.
-- [x] APK: release/BrainSkillz-7.0.0.apk (same keystore).
-- NEXT (owner): install APK on both phones, run the phone tests in README (redeem, hide/shake, alert, versus). Not built: Colour Shade "sort" mode, Comeback challenge.
-
-## v7.0.1 Redeem fix (2026-12-02)
-- Bug: the Redeem sheet fired a check after 900 ms on a half-typed code; on a phone (slow typing + slow Argon2) that check was still running when the user tapped Redeem, and the tap was silently dropped (busy flag). Fix: no check on half-typed text; auto-check only when the typed length equals the known code length; one check at a time with the latest request queued; trims a keyboard's trailing space (second try); waits up to 10 s for the connection; real <form> so the keyboard Done/Go key submits; button shows "Checking".
-- Tests: bs7.cjs now also covers slow typing with a pause, trailing space, Enter key (31/31, 3 runs). Web only: no server/APK change.
+## ROLLBACK to 6.2.0 (2026-12-02, owner's request)
+- BrainSkillz 7.0.0 / 7.0.1 is kept intact on branch `brainskillz-v7` (pushed; includes its PROGRESS/README). main = exactly the 6.2.0 tree (commit 661a9aa) + SW cache renamed `galaxy-v11` (old `bs-v2` / `galaxy-v10` caches are deleted by the SW activate step).
+- Server: 6.2.0 code rebuilt (mychat container only). The new game_* tables stay in the DB (unused, harmless).
+- `release/BrainSkillz-7.0.0.apk` still exists locally (ignored by git). Phones with it installed keep the new native icon/alert screen until reinstalled: `release/GalaxyRelax-6.2.0.apk` has a LOWER versionCode (6200 < 7000), so it needs uninstall first, or build 6.2.0 sources with versionCode 7001.

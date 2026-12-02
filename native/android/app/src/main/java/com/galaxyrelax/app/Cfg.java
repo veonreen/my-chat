@@ -4,12 +4,12 @@ package com.galaxyrelax.app;
 final class Cfg {
     private Cfg() {}
 
-    /** Public API of the BrainSkillz server (same one the web app talks to). The ring reply needs no login. */
+    /** Public API of the Galaxy Relax server (same one the web app talks to). The ring reply needs no login. */
     static final String API = "https://chat.srv1898582.hstgr.cloud/api";
 
-    static final String CH_RING = "challenge_v1";      // "Challenge alerts": the alarm-style alert (high importance, we play the chime ourselves)
-    static final String CH_STAR = "star_v1";     // the quiet "new level" alert and the "ended" note
-    static final String CH_OLD_RING = "sky_v1"; // removed on start (old name)
+    static final String CH_RING = "sky_v1";      // "Sky events": the alarm-style alert (high importance, we play the chime ourselves)
+    static final String CH_STAR = "star_v1";     // the quiet "new star" alert and the "passed" note
+    static final String CH_OLD_RING = "ring_v2"; // removed on start (old name)
     static final int NOTIF_RING = 4101;
     static final int NOTIF_STAR = 4102;
 
@@ -19,11 +19,11 @@ final class Cfg {
     static final long RAMP_MS = 10_000L;
 
     // Disguised texts: no names, no "chat", no message text, no "call".
-    static final String TXT_RING = "⏰ Your daily challenge ends soon!";
-    static final String TXT_SUB = "Play now to keep your streak.";
-    static final String TXT_MISSED = "⏰ A daily challenge just ended";
-    static final String TXT_STAR = "🧩 New level unlocked!";
-    static final String APP_NAME = "BrainSkillz";
+    static final String TXT_RING = "Meteor shower is live! 🌠";
+    static final String TXT_SUB = "Best viewing right now";
+    static final String TXT_MISSED = "🌠 A meteor shower just passed";
+    static final String TXT_STAR = "🌟 A new star is shining";
+    static final String APP_NAME = "Galaxy Relax";
 
     static final String PREFS = "galaxyring";
     static final String PREF_TOKEN = "fcmToken";

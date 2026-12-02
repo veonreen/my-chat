@@ -3,20 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-<title>BrainSkillz</title>
-<meta name="description" content="BrainSkillz - short brain games for a calm minute">
-<meta name="theme-color" content="#F6F2EA">
+<title>Galaxy Relax</title>
+<meta name="description" content="Galaxy Relax - drift through a calm 3D sky">
+<meta name="theme-color" content="#FBF7F2">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="BrainSkillz">
+<meta name="apple-mobile-web-app-title" content="Galaxy Relax">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="preload" href="fonts/fraunces.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="fonts/inter-tight.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/sora.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/manrope.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/style.css">
-<link rel="stylesheet" href="css/game.css">
 <script>
   // pick the theme before the first paint (Light by default; Auto = Light 6 AM to 7 PM)
   (function () {
@@ -24,7 +23,7 @@
       var s = JSON.parse(localStorage.getItem('mychat.settings') || '{}'), t = s.theme || 'light';
       if (t === 'auto') { var h = new Date().getHours(); t = h >= 6 && h < 19 ? 'light' : 'dark'; }
       document.documentElement.dataset.theme = t === 'dark' ? 'dark' : 'light';
-      if (t === 'dark') document.querySelector('meta[name=theme-color]').content = '#14152B';
+      if (t === 'dark') document.querySelector('meta[name=theme-color]').content = '#0A0A0C';
     } catch (e) { document.documentElement.dataset.theme = 'light'; }
   })();
 </script>
@@ -32,10 +31,55 @@
 <body>
 
 <!-- Splash -->
-<div id="bs-splash"><b>Brain<i>Skillz</i></b></div>
+<div id="splash"><div class="sp-planet"><img src="icons/logo.svg" alt="" width="96" height="96"></div><div class="splash-name">Galaxy Relax</div><div class="splash-bar"><i></i></div><div class="splash-lock">Breathe in. Breathe out.</div></div>
 
-<!-- The game (what everyone sees). Built by js/game/ui.js -->
-<div id="game" class="hidden" aria-label="BrainSkillz"></div>
+<!-- Login / join -->
+<div id="auth" class="screen hidden">
+  <div class="nebula" aria-hidden="true"></div>
+  <div class="auth-top"><img src="icons/logo.svg" alt="" width="34" height="34"><span>Galaxy Relax</span></div>
+  <div class="auth-card">
+    <div class="auth-tabs"><button id="tab-login" class="on" type="button">Log in</button><button id="tab-signup" type="button">Join</button><i id="tab-ink"></i></div>
+    <h1 id="auth-title">Welcome back, explorer</h1>
+    <p id="auth-sub" class="muted">Log in with your username and password.</p>
+    <form id="auth-form" autocomplete="on" novalidate>
+      <label class="fld"><span>Username</span><input id="f-user" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="20" placeholder="e.g. nova"></label>
+      <label class="fld su"><span>Explorer name</span><input id="f-name" autocomplete="nickname" maxlength="40" placeholder="The name your companion sees"></label>
+      <label class="fld"><span>Password</span><div class="pw"><input id="f-pass" name="password" type="password" autocomplete="current-password" maxlength="100" placeholder="At least 6 characters"><button type="button" id="pw-eye" class="icon-btn" aria-label="Show password"></button></div></label>
+      <div id="auth-err" class="err hidden" role="alert"></div>
+      <button id="auth-submit" class="btn gold" type="submit"><span>Log in</span><i class="spin"></i></button>
+    </form>
+  </div>
+  <div class="auth-foot"><span id="foot-ic"></span> Calm. Private. Yours.</div>
+</div>
+
+<!-- Connection problem -->
+<div id="neterr" class="screen hidden">
+  <div class="nebula" aria-hidden="true"></div>
+  <div class="auth-card center">
+    <div class="key-ic" id="neterr-ic"></div>
+    <h1>Lost the signal</h1>
+    <p class="muted" id="neterr-msg">Check your internet connection and try again.</p>
+    <button id="neterr-retry" class="btn gold" type="button"><span>Try again</span><i class="spin"></i></button>
+  </div>
+</div>
+
+<!-- DECOY: the 3D sky. The unlock box is the "Name your planet" input. -->
+<div id="decoy" class="hidden" aria-label="Galaxy Relax">
+  <canvas id="dc-night" aria-hidden="true"></canvas>
+  <div id="dc-air" class="dc-air" aria-hidden="true"></div>
+  <canvas id="sky"></canvas>
+  <div class="dc-top">
+    <div><div class="dc-hi" id="dc-hi">Good morning</div><div class="dc-ttl">Your quiet sky</div></div>
+    <button id="dc-sleep" class="glass-btn" type="button" aria-label="Sleep"></button>
+  </div>
+  <div id="dc-star" class="dc-star" aria-hidden="true"></div>
+  <div class="dc-hint">Drag the sky &middot; spin a planet &middot; pinch to zoom</div>
+  <div class="dc-field"><div class="dc-pill">
+    <input id="dc-input" type="text" name="planet-name" placeholder="Name your planet..." aria-label="Name your planet" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" inputmode="text" data-lpignore="true" data-1p-ignore="true" data-form-type="other" maxlength="64">
+    <button id="dc-go" class="dc-go" type="button" aria-label="Name planet"></button>
+  </div></div>
+  <div class="dc-warp" aria-hidden="true"></div>
+</div>
 
 <!-- Private area (removed from the page while the sky shows) -->
 <div id="app" class="hidden">
@@ -46,7 +90,7 @@
   <nav id="rail" class="rail" aria-label="Menu">
     <div class="rail-logo"><span id="rail-logo-ic"></span></div>
     <button id="rail-chat" class="rail-btn on" aria-label="Conversation" data-tip="Conversation"><span class="ri"></span><span class="rl">Chat</span></button>
-    <button id="rail-sky" class="rail-btn" aria-label="Back to the game" data-tip="Back to the game"><span class="ri"></span><span class="rl">Game</span></button>
+    <button id="rail-sky" class="rail-btn" aria-label="Back to the sky" data-tip="Back to the sky"><span class="ri"></span><span class="rl">Sky</span></button>
     <button id="rail-theme" class="rail-btn" aria-label="Appearance" data-tip="Appearance"><span class="ri"></span><span class="rl">Theme</span></button>
     <button id="rail-star" class="rail-btn" aria-label="Starred messages" data-tip="Starred messages"><span class="ri"></span><span class="rl">Starred</span></button>
     <span class="rail-sp"></span>
@@ -80,7 +124,7 @@
   <main id="main">
     <section id="empty-state" class="empty-state">
       <img src="icons/logo.svg" alt="" width="96" height="96">
-      <h2>BrainSkillz</h2>
+      <h2>Galaxy Relax</h2>
       <p>Only the two of you can read what is here.<br>Messages, photos and files are encrypted on your device.</p>
       <div class="empty-lock"><span id="empty-lock"></span> End-to-end encrypted</div>
     </section>
@@ -93,7 +137,7 @@
           <div class="ch-text"><div id="ch-name" class="ch-name"></div><div id="ch-status" class="ch-status"></div></div>
         </button>
         <div class="ch-actions">
-          <button id="btn-ring" class="icon-btn ring-btn-h" aria-label="Send a challenge alert" title="Send a challenge alert"></button>
+          <button id="btn-ring" class="icon-btn ring-btn-h" aria-label="Send a sky alert" title="Send a sky alert"></button>
           <button id="btn-search" class="icon-btn" aria-label="Search in conversation" title="Search"></button>
           <button id="btn-chmenu" class="icon-btn" aria-label="Menu" title="Menu"></button>
         </div>
@@ -161,26 +205,8 @@
 <script src="js/app.js"></script>
 <script src="js/chat.js"></script>
 <script src="js/ring.js"></script>
-<script src="js/game/engine.js"></script>
-<script src="js/game/icons.js"></script>
-<script src="js/game/kiko.js"></script>
-<script src="js/game/store.js"></script>
-<script src="js/game/audio.js"></script>
-<script src="js/game/ui.js"></script>
-<script src="js/game/play.js"></script>
-<script src="js/game/games/common.js"></script>
-<script src="js/game/games/tap.js"></script>
-<script src="js/game/games/odd.js"></script>
-<script src="js/game/games/memory.js"></script>
-<script src="js/game/games/shade.js"></script>
-<script src="js/game/games/truefalse.js"></script>
-<script src="js/game/games/match.js"></script>
-<script src="js/game/games/reflex.js"></script>
-<script src="js/game/games/balance.js"></script>
-<script src="js/game/games/picture.js"></script>
-<script src="js/game/games/maze.js"></script>
-<script src="js/game/versus.js"></script>
 <script src="js/stealth.js"></script>
 <script src="js/boot.js"></script>
+<script src="js/vendor/galaxy3d.js" async></script>
 </body>
 </html>

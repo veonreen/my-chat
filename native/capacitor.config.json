@@ -1,6 +1,6 @@
 {
   "appId": "com.galaxyrelax.app",
-  "appName": "BrainSkillz",
+  "appName": "Galaxy Relax",
   "webDir": "www",
   "server": {
     "url": "https://veonreen.github.io/my-chat/",
@@ -9,7 +9,7 @@
     "allowNavigation": ["veonreen.github.io", "chat.srv1898582.hstgr.cloud"]
   },
   "android": {
-    "backgroundColor": "#F6F2EA",
+    "backgroundColor": "#FBF7F2",
     "allowMixedContent": false,
     "webContentsDebuggingEnabled": false,
     "loggingBehavior": "none"

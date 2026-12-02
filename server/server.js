@@ -1,6 +1,6 @@
 'use strict';
 /**
- * BrainSkillz / MyChat v7 — realtime backend (Express + Socket.io + SQLite)
+ * Galaxy Relax (MyChat) v5 — realtime backend (Express + Socket.io + SQLite)
  * ------------------------------------------------------------
  * - Server SIRF ciphertext dekhta hai. Secret Key / AES key kabhi yahan nahi aati.
  * - Actions purane Apps Script backend jaise hi hain (send, edit, del, history ...),
@@ -190,7 +190,7 @@ app.use((req, res, next) => {
   if (req.method === 'OPTIONS') return res.sendStatus(204);
   next();
 });
-app.get('/', (req, res) => res.json({ ok: true, app: 'BrainSkillz', v: 7, time: Date.now() }));
+app.get('/', (req, res) => res.json({ ok: true, app: 'GalaxyRelax', v: 5, time: Date.now() }));
 app.get('/health', (req, res) => res.json({ ok: true, time: Date.now() }));
 
 // ---- rate limits (login/signup/config par sakht, baaki par dheela) ----
@@ -249,7 +249,7 @@ async function sendPush(toUid) {
   const subs = q.subsOf.all(toUid);
   if (!subs.length) return;
   // Stealth: no sender name, no message text, no "chat" word. The service worker also ignores anything else.
-  const payload = JSON.stringify({ t: 'star', title: 'BrainSkillz', body: '🧩 New level unlocked!' });
+  const payload = JSON.stringify({ t: 'star', title: 'Galaxy Relax', body: '🌟 A new star is shining' });
   await Promise.all(subs.map(async (s) => {
     try {
       await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 86400, urgency: 'high' });
@@ -627,13 +627,6 @@ function errOut(err) {
   return { ok: false, error: 'server', msg: 'Something went wrong on the server' };
 }
 
-// ====== v7: BrainSkillz game sync + 1v1 (new tables only; see game.js) ======
-const GAME = require('./game')({
-  app, db, authToken, E, limiter: limitApi, errOut, emitTo,
-  notify: (uid) => { sendPush(uid).catch(() => {}); fcmStar(uid).catch(() => {}); },
-  otherUser: (uid) => uidList().find((x) => x !== uid) || null,
-});
-
 // ---- HTTP: public actions + fallback + upload/file (bade payload) ----
 app.post('/api', (req, res, next) => {
   let body; try { body = JSON.parse(req.body); } catch (e) { return res.json({ ok: false, error: 'bad_request' }); }
@@ -736,8 +729,8 @@ if (require.main === module) {
   const every = Number(process.env.CLEANUP_EVERY_MS) || 3600 * 1000;
   setInterval(cleanup, every).unref();
   setTimeout(cleanup, Math.min(20000, every)).unref();       // also shortly after every start
-  server.listen(PORT, '0.0.0.0', () => console.log(`BrainSkillz v7 listening on :${PORT}  data=${DATA_DIR}  origins=${ORIGINS.join(',')}`));
+  server.listen(PORT, '0.0.0.0', () => console.log(`Galaxy Relax v5.1 listening on :${PORT}  data=${DATA_DIR}  origins=${ORIGINS.join(',')}`));
   const stop = () => { io.close(); server.close(); try { db.close(); } catch (e) { /* ignore */ } process.exit(0); };
   process.on('SIGTERM', stop); process.on('SIGINT', stop);
 }
-module.exports = { app, server, io, db, cleanup, GAME };
+module.exports = { app, server, io, db, cleanup };

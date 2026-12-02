@@ -11,7 +11,7 @@ import android.os.Build;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
 
-/** Notification channels + the quiet "new level" alert and the "missed" note. */
+/** Notification channels + the quiet "new star" alert and the "missed" note. */
 final class Notif {
     private Notif() {}
 
@@ -23,15 +23,15 @@ final class Notif {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         if (nm == null) return;
         try { nm.deleteNotificationChannel(Cfg.CH_OLD_RING); } catch (Exception ignored) { /* ignore */ }
-        NotificationChannel ring = new NotificationChannel(Cfg.CH_RING, "Challenge alerts", NotificationManager.IMPORTANCE_HIGH);
-        ring.setDescription("Daily challenge alerts");
+        NotificationChannel ring = new NotificationChannel(Cfg.CH_RING, "Sky events", NotificationManager.IMPORTANCE_HIGH);
+        ring.setDescription("Sky event alerts");
         ring.setSound(null, null);                 // the alert service plays the chime itself (alarm volume)
         ring.enableVibration(false);               // ...and vibrates itself
         ring.setLockscreenVisibility(android.app.Notification.VISIBILITY_PUBLIC);
         ring.setShowBadge(false);
         nm.createNotificationChannel(ring);
-        NotificationChannel star = new NotificationChannel(Cfg.CH_STAR, "New levels", NotificationManager.IMPORTANCE_DEFAULT);
-        star.setDescription("A quiet alert when a new level is unlocked");
+        NotificationChannel star = new NotificationChannel(Cfg.CH_STAR, "Stars", NotificationManager.IMPORTANCE_DEFAULT);
+        star.setDescription("A quiet alert when a new star is shining");
         star.setLockscreenVisibility(android.app.Notification.VISIBILITY_PUBLIC);
         nm.createNotificationChannel(star);
     }
@@ -46,7 +46,7 @@ final class Notif {
         return PendingIntent.getActivity(c, 7, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
-    /** "🧩 New level unlocked!". No sender, no message text. */
+    /** "🌟 A new star is shining": same text as the old web alert. No sender, no message text. */
     static void star(Context c) {
         if (!starAlertsOn(c) || appVisible) return;
         post(c, Cfg.NOTIF_STAR, Cfg.TXT_STAR);

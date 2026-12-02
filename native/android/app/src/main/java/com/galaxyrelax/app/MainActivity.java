@@ -17,8 +17,8 @@ import com.getcapacitor.BridgeActivity;
 /**
  * Privacy layer of the app shell:
  *  1. FLAG_SECURE: the app switcher (Recents) shows nothing, and screenshots / screen recording are blocked.
- *  2. A native game-coloured cover is put over the WebView the moment the app leaves the screen (onPause) and stays there when it comes
- *     back, until the web page says "the game is drawn" (coverOff). So the chat can never be seen, not even for one frame, from the
+ *  2. A native "sky" cover is put over the WebView the moment the app leaves the screen (onPause) and stays there when it comes
+ *     back, until the web page says "the sky is drawn" (coverOff). So the chat can never be seen, not even for one frame, from the
  *     frame Android may still hold from before. The page locks itself first (window.__gxAway), synchronously.
  *  3. A safety timer removes the cover anyway, so a broken page can never leave the screen covered for good.
  */
@@ -39,7 +39,7 @@ public class MainActivity extends BridgeActivity {
         applyCoverTheme();
         cover.setClickable(true);                      // swallow touches while covered
         addContentView(cover, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        raiseCover(COLD_MAX_MS);                       // cold start: covered until the page has drawn the game
+        raiseCover(COLD_MAX_MS);                       // cold start: covered until the page has drawn the sky
     }
 
     @Override public void onStart() { super.onStart(); Notif.appVisible = true; }
@@ -53,7 +53,7 @@ public class MainActivity extends BridgeActivity {
         super.onPause();
     }
 
-    /** Coming back: still covered; the page locks (if it was not already) and removes the cover when the game is on screen. */
+    /** Coming back: still covered; the page locks (if it was not already) and removes the cover when the sky is on screen. */
     @Override public void onResume() {
         super.onResume();
         raiseCover(RESUME_MAX_MS);
@@ -78,7 +78,7 @@ public class MainActivity extends BridgeActivity {
         if (cover == null) return;
         SharedPreferences p = getSharedPreferences(Cfg.PREFS, Context.MODE_PRIVATE);
         boolean light = "light".equals(p.getString(Cfg.PREF_THEME, "light"));
-        int[] c = light ? new int[]{0xFFF6F2EA, 0xFFF6F2EA} : new int[]{0xFF14152B, 0xFF14152B};
+        int[] c = light ? new int[]{0xFFD3E3F1, 0xFFF0DAE4, 0xFFF7D6C6, 0xFFFBE5CE} : new int[]{0xFF07070A, 0xFF07070A};
         cover.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, c));
     }
 

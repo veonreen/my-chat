@@ -70,3 +70,7 @@ Steps: [x] 1 tokens/fonts/icons/Kiko/audio/shell/tabs/sign-in  [x] 2 engine/map/
 - [x] Web pushed (commit 26286c7): Pages serves 7.0.0 / SW cache bs-v1.
 - [x] APK: release/BrainSkillz-7.0.0.apk (same keystore).
 - NEXT (owner): install APK on both phones, run the phone tests in README (redeem, hide/shake, alert, versus). Not built: Colour Shade "sort" mode, Comeback challenge.
+
+## v7.0.1 Redeem fix (2026-12-02)
+- Bug: the Redeem sheet fired a check after 900 ms on a half-typed code; on a phone (slow typing + slow Argon2) that check was still running when the user tapped Redeem, and the tap was silently dropped (busy flag). Fix: no check on half-typed text; auto-check only when the typed length equals the known code length; one check at a time with the latest request queued; trims a keyboard's trailing space (second try); waits up to 10 s for the connection; real <form> so the keyboard Done/Go key submits; button shows "Checking".
+- Tests: bs7.cjs now also covers slow typing with a pause, trailing space, Enter key (31/31, 3 runs). Web only: no server/APK change.

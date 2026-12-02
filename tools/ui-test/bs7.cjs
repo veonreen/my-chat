@@ -48,8 +48,9 @@ const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
     await p.evaluate(() => BS.ui.openSignIn());
     await p.waitForSelector('#f-user', { visible: true });
     await p.evaluate(() => { const b = [...document.querySelectorAll('.sheet .btn.link')].find((x) => /Create an account/.test(x.textContent)); b.click(); });
-    await p.type('#f-user', user); await p.type('#f-name', name); await p.type('#f-pass', 'secret-pass-1');
-    await p.click('[data-act=signin-go]');
+    await sleep(700);   // let the sheet settle
+    await p.focus('#f-user'); await p.type('#f-user', user); await p.focus('#f-name'); await p.type('#f-name', name); await p.focus('#f-pass'); await p.type('#f-pass', 'secret-pass-1');
+    await p.$eval('[data-act=signin-go]', (e) => e.click());
     await wf(p, () => BS.sync.signedIn() && MC.S.running, 40000).catch(async (e) => { console.log('   signup stuck:', JSON.stringify(await p.evaluate(() => ({ si: BS.sync.signedIn(), run: MC.S.running, off: BS.ui.offline, err: (document.querySelector('.sheet .err') || {}).textContent, toast: (document.querySelector('.toast') || {}).textContent, conn: MC.api.connected, tok: !!MC.api.token })))); throw e; });
   }
   async function redeem(p, code) {
@@ -123,6 +124,26 @@ const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
     await redeem(a, 'wrong-code-1'); await wf(a, () => /Invalid code/.test((document.querySelector('.sheet .err') || {}).textContent || ''), 40000).catch(() => {});
     t('a wrong code says "Invalid code" and stays in the game', /Invalid code/.test(await errText(a)) && (await state(a)) === 'decoy', await errText(a));
     await a.evaluate(() => BS.ui.closeAll());
+    // phone-like typing: a long pause in the middle (used to fire a check on the half-typed code and swallow the tap), then submit
+    await a.evaluate(() => BS.ui.openRedeem()); await a.waitForSelector('#rc-input', { visible: true }); await sleep(700);
+    await a.focus('#rc-input'); await a.type('#rc-input', 'TestCo', { delay: 30 }); await sleep(1600); await a.type('#rc-input', 'de#2026', { delay: 30 });
+    await a.$eval('[data-act=redeem-go]', (e) => e.click());
+    await wf(a, () => MC.stealth.state() === 'chat', 60000).catch(() => {});
+    t('slow typing with a pause, then Redeem: opens the chat', (await state(a)) === 'chat', await errText(a));
+    await a.evaluate(() => { MC.stealth.hide('away'); });
+    // a keyboard that adds a trailing space
+    await a.evaluate(() => BS.ui.openRedeem()); await a.waitForSelector('#rc-input', { visible: true }); await sleep(700);
+    await a.focus('#rc-input'); await a.type('#rc-input', 'TestCode#2026 ', { delay: 20 });
+    await a.$eval('[data-act=redeem-go]', (e) => e.click());
+    await wf(a, () => MC.stealth.state() === 'chat', 60000).catch(() => {});
+    t('a trailing space from the keyboard still works', (await state(a)) === 'chat', await errText(a));
+    await a.evaluate(() => { MC.stealth.hide('away'); });
+    // Enter key (soft keyboard Done/Go) submits the form
+    await a.evaluate(() => BS.ui.openRedeem()); await a.waitForSelector('#rc-input', { visible: true }); await sleep(700);
+    await a.focus('#rc-input'); await a.type('#rc-input', 'TestCode#2026', { delay: 20 }); await a.keyboard.press('Enter');
+    await wf(a, () => MC.stealth.state() === 'chat', 60000).catch(() => {});
+    t('the keyboard Done/Enter key submits', (await state(a)) === 'chat', await errText(a));
+    await a.evaluate(() => { MC.stealth.hide('away'); });
     // shell cover: __gxBack on the game lifts the cover only when the game is showing
     await a.evaluate(() => { try { delete document.hidden; delete document.visibilityState; } catch (e) { /* ignore */ } });
     await a.evaluate(() => { window.Capacitor = { isNativePlatform: () => true, Plugins: { GalaxyRing: { coverOff: (x) => { window.__cov.push({ chatRows: document.querySelectorAll('#msgs .row').length, hasApp: !!document.getElementById('app'), st: MC.stealth.state(), theme: x && x.theme }); return Promise.resolve(); }, getToken: () => Promise.reject(new Error('x')), addListener: () => {} } } }; window.__cov.length = 0; window.__gxBack(); });

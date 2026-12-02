@@ -266,24 +266,36 @@
   U.openRedeem = function () {
     const err = h('div', { class: 'err', role: 'alert' });
     const input = h('input', { id: 'rc-input', type: 'text', name: 'redeem', placeholder: 'Enter code', autocomplete: 'off', autocorrect: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'done', maxlength: '64', 'data-lpignore': 'true', 'data-1p-ignore': 'true', 'data-form-type': 'other' });
-    const go = h('button', { class: 'btn pri', 'data-act': 'redeem-go', type: 'button' }, 'Redeem');
-    const sh = U.openSheet(h('div', { class: 'col' }, h('h2', { class: 'fr t22', style: { margin: 0 } }, 'Redeem code'), h('p', { class: 't14 muted', style: { margin: 0 } }, 'Got a code? Enter it here.'),
-      h('div', { class: 'field' }, h('label', {}, 'Code'), input), err, go, h('button', { class: 'btn link', onclick: () => sh.close() }, 'Cancel')));
-    let busy = false, last = '';
-    const run = async (auto) => {
-      const v = input.value; if (!v || busy || (auto && v === last)) return;
-      if (!signedIn()) { err.textContent = 'Sign in to redeem a code.'; return; }
-      busy = true; go.disabled = true; err.textContent = '';
-      let res = 'wrong';
-      try { res = await MC().stealth.redeem(v); } catch (e) { res = 'offline'; }
-      busy = false; go.disabled = false;
-      if (res === 'ok') { input.value = ''; sh.close(); return; }
-      last = v; if (!auto || res !== 'wrong') { err.textContent = res === 'offline' ? 'No connection. Try again in a moment.' : 'Invalid code'; if (res === 'wrong') { BS.audio.sfx('bad'); BS.anim(input, [{ transform: 'translateX(0)' }, { transform: 'translateX(-6px)' }, { transform: 'translateX(5px)' }, { transform: 'translateX(0)' }], 260); } }
+    const go = h('button', { class: 'btn pri', 'data-act': 'redeem-go', type: 'submit' }, 'Redeem');
+    const form = h('form', { class: 'col', novalidate: true, autocomplete: 'off' }, h('h2', { class: 'fr t22', style: { margin: 0 } }, 'Redeem code'), h('p', { class: 't14 muted', style: { margin: 0 } }, 'Got a code? Enter it here.'),
+      h('div', { class: 'field' }, h('label', { for: 'rc-input' }, 'Code'), input), err, go, h('button', { class: 'btn link', type: 'button', onclick: () => sh.close() }, 'Cancel'));
+    const sh = U.openSheet(form);
+    // One check at a time; a newer request while one is running is queued (latest wins), never dropped.
+    let busy = false, queued = false, last = '';
+    const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
+    const waitReady = async () => { for (let i = 0; i < 40 && !(MC().S && MC().S.running); i++) await sleepMs(250); return !!(MC().S && MC().S.running); };
+    const attempt = async (v) => {
+      let res = await MC().stealth.redeem(v);
+      if (res === 'wrong' && v !== v.trim() && v.trim()) res = await MC().stealth.redeem(v.trim());      // a keyboard may add a space
+      return res;
     };
-    go.addEventListener('click', () => run(false));
-    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); run(false); } });
-    let idle = 0;
-    input.addEventListener('input', () => { err.textContent = ''; clearTimeout(idle); const n = MC().core.codeLen(); if (n && input.value.length === n) run(true); else if (input.value.length >= 6) idle = setTimeout(() => run(true), 900); });
+    const run = async (auto) => {
+      if (busy) { queued = true; return; }
+      const v = input.value; if (!v || (auto && v === last)) return;
+      if (!signedIn()) { err.textContent = 'Sign in to redeem a code.'; return; }
+      busy = true; go.disabled = true; err.textContent = ''; go.firstChild.textContent = 'Checking';
+      let res = 'wrong';
+      try { res = (await waitReady()) ? await attempt(v) : 'offline'; } catch (e) { res = 'offline'; }
+      busy = false; go.disabled = false; go.firstChild.textContent = 'Redeem';
+      if (res === 'ok') { input.value = ''; sh.close(); return; }
+      last = v;
+      if (queued) { queued = false; if (input.value !== v) { run(false); return; } }
+      err.textContent = res === 'offline' ? 'No connection. Try again in a moment.' : 'Invalid code';
+      if (res === 'wrong') { BS.audio.sfx('bad'); BS.anim(input, [{ transform: 'translateX(0)' }, { transform: 'translateX(-6px)' }, { transform: 'translateX(5px)' }, { transform: 'translateX(0)' }], 220); }
+    };
+    form.addEventListener('submit', (e) => { e.preventDefault(); run(false); });
+    // when the typed length equals the known code length, check at once (never on a half-typed code)
+    input.addEventListener('input', () => { err.textContent = ''; const n = MC().core.codeLen(); if (n && input.value.length === n) run(true); });
     setTimeout(() => { try { input.focus(); } catch (e) { /* ignore */ } }, 400);
   };
 

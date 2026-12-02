@@ -1,5 +1,5 @@
 /* BrainSkillz service worker: app shell cache (opens offline) + the quiet "new level" alert + the daily-challenge alert. */
-const CACHE = 'bs-v1';
+const CACHE = 'bs-v2';
 try { self.window = self; importScripts('js/config.js'); } catch (e) { /* offline at install: ring replies are skipped until the next start */ }   // gives self.MYCHAT_API   // change this with every release => old cache is deleted and both phones get the new version
 const SHELL = [
   './', 'index.html', 'css/style.css', 'manifest.webmanifest',

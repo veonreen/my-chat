@@ -1,7 +1,7 @@
 # PROGRESS (resume file) - BrainSkillz v7.1.0 (branch brainskillz-v71, from brainskillz-v7)
 
 Updated after every step. If the session breaks: read this, continue at "NEXT".
-Rules: NO live deploy / NO push to main without owner approval. design/ is gitignored (repo is PUBLIC); never put the redeem code in any file.
+Rules: no further live deploy / push to main without owner approval. design/ is gitignored (repo is PUBLIC); never put the redeem code in any file.
 
 ## v7.1.0 task: rebuild BrainSkillz to look/play like "Skills - Logic Brain Games" (started 2026-12-03)
 - [x] Phase A reference: Play Store icon + 6 screenshots + YouTube videos -> design/skills-reference/ (frames in frames/<id>/, contact sheets in sheets/). Videos deleted after extraction.
@@ -17,9 +17,14 @@ Rules: NO live deploy / NO push to main without owner approval. design/ is gitig
 - [x] Local preview: tools/preview.cmd -> http://localhost:8130 (127.0.0.1 only, throwaway data in %TEMP%/brainskillz-preview-data)
 - [x] APK release/BrainSkillz-7.1.0.apk (7100 / 7.1.0, same signer 0b5afc5e…). It loads the LIVE site, so the new UI appears only after the web deploy.
 - [x] Owner change request (2026-12-03): sign-up closed -> game-style box "Cloud sync is invite-only right now. Keep playing as guest!" (no error); server SIGNUP_ENABLED=false in server/docker-compose.yml (code default stays open for tests/preview). Tests: server/test/signup.js 10/10, all server suites 243/243, bs7.cjs 50/50. LIVE not changed yet (live 6.2.0 already reports full: 2/2 users, but the permanent switch arrives with the deploy; after deploy check SIGNUP_ENABLED inside the mychat container).
-- [ ] STOPPED for owner approval. Nothing deployed, nothing pushed, v7.1.0 work NOT yet committed.
-- LIVE TODAY (checked read-only 2026-12-03): Galaxy Relax 6.2.0 on BOTH web and VPS (rolled back 2026-12-02; /api/game/sync = 404). So 7.1.0 needs a SERVER deploy too (server/game.js, server.js, Dockerfile).
-- After "yes": (1) commit on brainskillz-v71 after secret scan (2) VPS backup, count users/messages, rebuild ONLY the mychat container, counts + n8n/Evolution/Traefik unchanged (3) web: a NEW commit on main whose tree = brainskillz-v71 tree (a plain merge will NOT work: main already contains v7.0.x and then the rollback commit; no force push) (4) read-only live checks, no test signups on live (5) then install the APK. Once 7100 is installed, going back to 6.2.0 needs uninstall or a 6.2.0 build with versionCode > 7100.
+- [x] DEPLOYED 2026-12-03 ~11:20 UTC with owner approval.
+  - Upgrade rehearsal on the PC first (live 6.2.0 -> 7.1.0 on the same data and browser profiles): 10/10 (old accounts, same code, old messages decrypt, saved login survives, old offline cache replaced).
+  - VPS: backup mychat-2026-12-03-1117 (encrypted); rollback copies: image mychat:rollback-620 + /home/mychat/mychat-src-620.tgz; shipped only server.js, game.js, Dockerfile, docker-compose.yml; rebuilt the mychat container only. n8n/Evolution/Traefik: same container ids, up 6 weeks.
+  - Data: users 2 -> 2, accounts and key material identical, logins 5 -> 5, integrity ok; messages 877 -> 872 (only the 5 that turned 3 days old: normal auto-delete).
+  - Web: main 1e8f907 (tree of 265bbfd), pushed without force. Live checks as a guest 9/9 (version 7.1.0, all cache files 200, redeem step, invite-only box, level 1, new cache, no errors).
+  - Live sign-up: SIGNUP_ENABLED=false in the container; config full=true; a signup call gets the invite-only answer.
+- [ ] NEXT (owner): on a phone sign in with an existing account + redeem the real code (not testable by the assistant: it has no passwords/code), then install release/BrainSkillz-7.1.0.apk on both phones and check shake / 3 s hold / screenshot block / alerts.
+- Rollback if needed: web = new commit on main with the tree of 7a7d9f2; server = unpack the src tgz in /docker/mychat, `sudo docker compose build && up -d` (or retag mychat:rollback-620 as mychat:latest and `up -d --no-build` after restoring the old compose file). Never touch other containers. Phones with APK 7100 need uninstall or a 6.2.0 build with a higher versionCode.
 - Inferred (not seen in footage): some game rules (pairs misses, months order, fruit, vibration, faces), level placement 22,25,27,29,30,32-34,36+, multiplayer look; L40 clock game not built.
 
 ---

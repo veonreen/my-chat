@@ -1,190 +1,303 @@
-/* BrainSkillz: app shell. Four tabs (Home, Levels, Versus, Me), sheets and pages (Settings, About, Sign in, Redeem code). */
+/* BrainSkillz: app shell. Home, level carousel, multiplayer, and the dialogs (settings, brain shop, daily, sign in, redeem code). */
 (function () {
   const BS = (window.BS = window.BS || {});
-  const E = BS.engine, h = BS.h, ic = BS.ic, store = BS.store;
+  const E = BS.engine, h = BS.h, store = BS.store;
+  const art = () => BS.art;
   const MC = () => window.MC;
   const S = () => (MC() && MC().S) || {};
   const U = (BS.ui = {});
-  let root, layer, tabsEl, inkEl, tab = 'home', views = {}, tabBtns = {}, toastT = 0, ready = false;
-  const TABS = [['home', 'Home', 'home'], ['map', 'Levels', 'map'], ['versus', 'Versus', 'versus'], ['me', 'Me', 'me']];
+  let root, screenEl, layer, screen = 'home', toastT = 0, ready = false, levelAt = 0;
   const signedIn = () => BS.sync.signedIn();
+  const tap = () => { BS.audio.sfx('button'); BS.audio.haptic(6); };
+  const stack = [];
 
-  // ---------- helpers ----------
   BS.toast = function (msg, ms) {
     if (!root) return;
-    root.querySelectorAll('.toast').forEach((n) => n.remove());
-    const t = h('div', { class: 'toast', role: 'status' }, msg); root.append(t);
+    root.querySelectorAll('.g-toast').forEach((n) => n.remove());
+    const t = h('div', { class: 'g-toast', role: 'status' }, msg); root.append(t);
     requestAnimationFrame(() => t.classList.add('on'));
     clearTimeout(toastT); toastT = setTimeout(() => { t.classList.remove('on'); setTimeout(() => t.remove(), 300); }, ms || 2400);
   };
-  const tap = () => { BS.audio.sfx('button'); BS.audio.haptic(6); };
-  BS.countUp = function (el, to, ms, fmt) {
-    const t0 = performance.now(), f = fmt || ((x) => Math.round(x));
-    if (BS.reduced()) { el.textContent = f(to); return; }
-    (function step(now) { const k = Math.min(1, (now - t0) / ms), e = 1 - Math.pow(1 - k, 3); el.textContent = f(to * e); if (k < 1) requestAnimationFrame(step); })(t0);
-  };
-  const starsRow = (n, size, total) => h('span', { class: 'stars', html: Array.from({ length: total || 5 }, (_, i) => '<span class="' + (i < n ? '' : 'off') + '">' + ic(i < n ? 'starFill' : 'star', size || 14) + '</span>').join('') });
-  const greeting = () => { const x = new Date().getHours(); return x < 5 ? 'Good night' : x < 12 ? 'Good morning' : x < 17 ? 'Good afternoon' : x < 22 ? 'Good evening' : 'Good night'; };
 
-  // ---------- sheets + pages ----------
-  const stack = [];
-  U.openSheet = function (content, opts) {
-    const scrim = h('div', { class: 'scrim' });
-    const sheet = h('div', { class: 'sheet', role: 'dialog', 'aria-modal': 'true' }, h('div', { class: 'grab' }), content);
-    layer.append(scrim, sheet);
-    requestAnimationFrame(() => requestAnimationFrame(() => { scrim.classList.add('on'); sheet.classList.add('on'); }));
-    const o = { el: sheet, closed: false, close() {
-      if (o.closed) return; o.closed = true; scrim.classList.remove('on'); sheet.classList.remove('on');
-      const i = stack.indexOf(o); if (i >= 0) stack.splice(i, 1);
-      setTimeout(() => { scrim.remove(); sheet.remove(); }, 380); if (opts && opts.onClose) opts.onClose();
-    } };
-    scrim.addEventListener('click', () => o.close());
-    stack.push(o); return o;
+  // ---------- the device back button ----------
+  U.arm = function () { try { if (!(history.state && history.state.bs)) history.pushState(Object.assign({}, history.state, { bs: 1 }), ''); } catch (e) { /* ignore */ } };
+  U.back = function () {
+    const tut = layer && layer.querySelector('.g-tut');
+    if (tut) { tut.remove(); return true; }
+    if (stack.length) { stack[stack.length - 1].close(); return true; }
+    if (BS.play && BS.play.active()) return BS.play.back();
+    if (BS.play && BS.play.backResults) { BS.play.backResults(); return true; }
+    if (screen !== 'home') { U.show('home'); return true; }
+    return false;
   };
-  U.pushPage = function (title, body, opts) {
-    const back = h('button', { class: 'icon-btn', 'aria-label': 'Back', html: ic('chevL', 24), onclick: () => { tap(); o.close(); } });
-    const page = h('div', { class: 'page' }, h('div', { class: 'col' }, h('div', { class: 'top' }, back, h('h2', { class: 'fr t22', style: { margin: 0 } }, title)), body));
-    layer.append(page); void page.offsetWidth;
-    requestAnimationFrame(() => page.classList.add('on'));
-    const o = { el: page, close() { page.classList.remove('on'); const i = stack.indexOf(o); if (i >= 0) stack.splice(i, 1); setTimeout(() => page.remove(), 400); if (opts && opts.onClose) opts.onClose(); } };
-    stack.push(o); return o;
+  window.addEventListener('popstate', () => {
+    const st = MC() && MC().stealth;
+    if (!ready || (st && st.state() === 'chat') || (history.state && history.state.bs)) return;
+    if (U.back()) U.arm();
+  });
+  document.addEventListener('keydown', (e) => {
+    const st = MC() && MC().stealth;
+    if (e.key === 'Escape' && ready && !(st && st.state() === 'chat')) U.back();
+  });
+
+  // ---------- dialogs ----------
+  U.dialog = function (o) {
+    const body = h('div', { class: 'g-dlg-b' }, o.body || []);
+    const box = h('div', { class: 'g-dlg', role: 'dialog', 'aria-modal': 'true', 'aria-label': o.title }, h('div', { class: 'g-dlg-h' + (o.kind ? ' ' + o.kind : '') }, o.title), body);
+    const dim = h('div', { class: 'g-dim', 'data-dialog': o.kind || 'plain' }, box);
+    const d = {
+      el: dim, body, closed: false,
+      close() { if (d.closed) return; d.closed = true; const i = stack.indexOf(d); if (i >= 0) stack.splice(i, 1); dim.classList.remove('on'); setTimeout(() => dim.remove(), 160); if (o.onClose) o.onClose(); },
+    };
+    dim.addEventListener('click', (e) => { if (e.target === dim && o.dismiss !== false) d.close(); });
+    layer.append(dim); void dim.offsetWidth; dim.classList.add('on');
+    stack.push(d); U.arm();
+    return d;
   };
-  U.closeAll = () => { stack.slice().reverse().forEach((o) => o.close()); };
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && stack.length) stack[stack.length - 1].close(); });
+  U.closeAll = () => { stack.slice().reverse().forEach((d) => d.close()); if (layer) layer.querySelectorAll('.g-tut, .g-wait').forEach((x) => x.remove()); };
+  const okBtn = (label, fn, act, cls) => h('button', { class: 'g-ob ' + (cls || 'g-dok'), 'data-act': act || 'ok', type: 'button', onclick: () => { tap(); fn(); } }, label);
+  const darkRow = (left, right, fn, act, off) => h('button', { class: 'g-dbtn split', 'data-act': act, type: 'button', disabled: off, onclick: () => { tap(); fn(); } }, h('span', {}, left), h('span', {}, right));
+  const brainIc = (n) => h('span', { class: 'g-bi', html: art().brain(n || 24, '#fff') });
+  const info = (title, text, act) => { const d = U.dialog({ title, body: [h('p', { class: 'g-p' }, text), okBtn('OK', () => d.close(), act)] }); return d; };
 
-  // ---------- Home ----------
-  function renderHome() {
-    const st = store.get(), n = Math.min(E.MAX_LEVEL, store.unlocked()), info = E.levelInfo(n), best = st.stars[n] || 0;
-    const day = E.dayKey(), dl = E.dailyGames(day, store.unlocked()), done = Math.min(dl.length, st.dailyDone[day] || 0);
-    const alive = st.streak.last === day || st.streak.last === E.dayKey(Date.now() - 86400000);
-    const sn = alive ? st.streak.n : 0;
-    const wk = []; for (let i = 6; i >= 0; i--) { const k = E.dayKey(Date.now() - i * 86400000); wk.push(h('i', { class: st.dailyDone[k] ? 'f' : i === 0 ? 't' : '' })); }
-    const kiko = BS.kiko(128, 'idle');
-    const play = h('button', { class: 'btn pri', 'data-act': 'continue', onclick: () => { tap(); BS.play.startLevel(n, play.getBoundingClientRect()); } }, info.boss ? 'Face the boss' : 'Play', h('span', { html: ic('arrowR', 20) }));
-    const date = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
-    return h('div', { class: 'col' },
-      h('div', { class: 'hd' },
-        h('div', {}, h('div', { class: 't14 muted' }, date), h('h1', { class: 'fr t32' }, greeting())),
-        h('div', { class: 'brains', title: 'Brains', 'aria-label': st.brains + ' Brains' }, h('span', { html: ic('brain', 22) }), h('span', { class: 'num', 'data-brains': '' }, String(st.brains)))),
-      h('div', { class: 'card cont' }, kiko,
-        h('div', { class: 'info' },
-          h('div', { class: 't12 cap muted' }, st.clears ? 'Continue' : 'Start here'),
-          h('h2', { class: 'fr t32 lv' }, 'Level ' + n),
-          h('div', { class: 't14 muted' }, info.name + ' · ' + info.zoneName),
-          h('div', { style: { marginTop: '8px' } }, starsRow(best, 16))),
-        play),
-      h('button', { class: 'streak line press', onclick: () => { tap(); openStreak(); } },
-        h('span', { html: ic('flame', 24 ), style: { color: sn ? 'var(--ink)' : 'var(--muted)' } }),
-        h('div', { class: 'grow' }, h('div', { class: 't14 w6' }, sn ? sn + ' day streak' : 'Start a streak'), h('div', { class: 't12 muted' }, sn ? 'Play one daily game to keep it' : 'One daily game is enough')),
-        h('div', { class: 'wk' }, wk)),
-      h('button', { class: 'daily line press', 'data-act': 'daily', onclick: () => { tap(); BS.play.startDaily(); } },
-        h('span', { html: ic('calendar', 24 ), style: { color: 'var(--muted)' } }),
-        h('div', { class: 'grow' }, h('div', { class: 't14 w6' }, 'Daily challenge'), h('div', { class: 't12 muted' }, done >= dl.length ? 'Done for today. Nice focus.' : done + ' of ' + dl.length + ' · +3 Brains')),
-        done >= dl.length ? h('span', { class: 'ok', html: ic('check', 20 ) }) : h('span', { class: 'muted', html: ic('chevR', 20) })));
-  }
-  function openStreak() {
-    const st = store.get(), can = st.brains >= 3;
-    const sh = U.openSheet(h('div', { class: 'col' },
-      h('h2', { class: 'fr t22', style: { margin: 0 } }, 'Streak Freeze'),
-      h('p', { class: 't14 muted', style: { margin: 0 } }, 'A freeze covers one missed day, so your streak stays alive. You hold ' + (st.streak.freezes || 0) + '.'),
-      h('button', { class: 'btn pri', disabled: !can, onclick: () => { if (st.brains < 3) return; store.set((s) => { s.brains -= 3; s.streak.freezes = (s.streak.freezes || 0) + 1; }, true); BS.audio.sfx('good'); BS.toast('Freeze added.'); sh.close(); } }, h('span', { html: ic('snow', 20) }), 'Get one for 3 Brains'),
-      h('button', { class: 'btn link', onclick: () => sh.close() }, 'Not now')));
-  }
-
-  // ---------- Levels (map) ----------
-  function renderMap() {
-    const st = store.get(), cur = store.unlocked(), zones = [];
-    for (let z = 0; z < 10; z++) {
-      const H = 10 * 96 + 16, pts = [];
-      const path = h('div', { class: 'path', style: { height: H + 'px', width: '320px' } });
-      for (let i = 0; i < 10; i++) { const dx = Math.round(Math.sin(i * 0.95 + z * 0.7 + 0.5) * 92); pts.push([160 + dx, 44 + i * 96]); }
-      let d = 'M' + pts[0][0] + ' ' + pts[0][1];
-      for (let i = 1; i < pts.length; i++) { const [x0, y0] = pts[i - 1], [x1, y1] = pts[i], my = (y0 + y1) / 2; d += ' C' + x0 + ' ' + my + ' ' + x1 + ' ' + my + ' ' + x1 + ' ' + y1; }
-      const doneIdx = pts.filter((_, i) => (st.stars[z * 10 + i + 1] || 0) > 0).length;
-      path.insertAdjacentHTML('beforeend', '<svg class="trail" viewBox="0 0 320 ' + H + '" aria-hidden="true"><path d="' + d + '" fill="none" stroke="color-mix(in srgb, var(--muted) 32%, transparent)" stroke-width="2" stroke-dasharray="2 8" stroke-linecap="round"/></svg>');
-      for (let i = 0; i < 10; i++) {
-        const n = z * 10 + i + 1, s = st.stars[n] || 0, boss = i === 9, locked = n > cur, isCur = n === cur && !s;
-        const disc = h('div', { class: 'disc' }, locked ? h('span', { html: ic('lock', 18) }) : boss && !s ? h('span', { html: ic('crown', 24) }) : String(n));
-        const node = h('button', { class: 'node ' + (s ? 'done' : isCur ? 'cur' : locked ? 'lock' : '') + (boss ? ' boss' : ''), 'data-level': n, 'aria-label': 'Level ' + n + (locked ? ' locked' : ''), style: { left: pts[i][0] + 'px', top: (pts[i][1] - 28) + 'px' },
-          onclick: () => { if (locked) { BS.audio.sfx('bad'); BS.audio.haptic(12); BS.anim(disc, [{ transform: 'translateX(0)' }, { transform: 'translateX(-5px)' }, { transform: 'translateX(4px)' }, { transform: 'translateX(0)' }], 260); BS.toast('Clear level ' + (cur) + ' first.'); return; } tap(); BS.play.startLevel(n, disc.getBoundingClientRect()); } },
-          disc, h('div', { class: 'st', html: s ? Array.from({ length: s }, () => ic('starFill', 10)).join('') : '' }));
-        path.append(node);
-      }
-      zones.push(h('section', { class: 'zone', 'data-zone': z }, h('div', { class: 'zone-h' }, h('div', { class: 't12 cap muted' }, 'Zone ' + (z + 1)), h('h2', { class: 'fr t22' }, E.ZONES[z])), path));
+  /** One-time explanation on a dark sheet, with the thing it talks about lit up. */
+  U.tutorial = function (key, text, targetFn) {
+    if (BS.autoBot || store.get().intro[key]) return;
+    store.set((s) => { s.intro[key] = 1; });
+    const el = h('div', { class: 'g-tut' }, h('p', {}, text));
+    const go = h('button', { class: 'g-ob g-gotit', 'data-act': 'gotit', onclick: () => { tap(); el.remove(); } }, 'GOT IT!');
+    el.append(go);
+    layer.append(el); U.arm();
+    const t = targetFn && targetFn();
+    if (t) {
+      const r = t.getBoundingClientRect(), g = root.getBoundingClientRect();
+      const copy = t.cloneNode(true); copy.removeAttribute('data-act');
+      const hole = h('div', { class: 'g-hole', 'aria-hidden': 'true', style: { left: r.left - g.left - 10 + 'px', top: r.top - g.top - 10 + 'px', width: r.width + 20 + 'px', height: r.height + 20 + 'px' } });
+      copy.style.cssText += ';position:static;transform:none;margin:0;top:auto';
+      hole.append(copy); el.append(hole);
     }
-    return h('div', { class: 'col', style: { gap: '0' } },
-      h('div', { style: { marginBottom: '16px' } }, h('div', { class: 't14 muted' }, store.cleared() + ' of 100 cleared'), h('h1', { class: 'fr t32', style: { margin: '4px 0 0' } }, 'Levels')), zones);
+  };
+
+  // ---------- home ----------
+  const paper = '<svg class="g-paper" viewBox="0 0 360 640" preserveAspectRatio="none" aria-hidden="true"><defs><filter id="g-sh" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="-1" dy="2" stdDeviation="3" flood-color="#000" flood-opacity=".22"/></filter></defs><path d="M0 0 44 173 252 265 296 640H380V-20H-4Z" fill="#F4F4F4" filter="url(#g-sh)"/></svg>';
+  const circle = (cls, icon, label, act, fn, x, y, badge) => h('button', { class: 'g-circle g-abs ' + cls, 'data-act': act, 'aria-label': label, style: { left: x, top: y }, onclick: () => { tap(); fn(); } }, h('span', { html: art().glyph(icon, 24) }), badge ? h('i', { class: 'g-badge' }) : null);
+  function renderHome() {
+    const st = store.get(), day = E.dayKey(), dailyLeft = (st.dailyDone[day] || 0) < 3;
+    const L = '11.9%', R = '88.1%';
+    return h('div', { class: 'g-stage g-home', id: 'view-home' },
+      h('div', { class: 'g-logo', 'aria-label': 'BrainSkillz' }, h('div', { class: 'g-word' }, h('b', {}, 'BRAINSKILLZ'), h('small', {}, 'HOW SHARP IS YOUR BRAIN?')), h('span', { class: 'g-mascot', html: art().mascot(58) })),
+      circle('k', 'share', 'Share', 'share', () => U.share('Come and test your brain with me in BrainSkillz!'), L, '43.7%'),
+      circle('k', 'cart', 'Brain shop', 'shop', () => U.openShop(), L, '62%'),
+      circle('k', 'gear', 'Settings', 'settings', () => U.openSettings(), L, '80.3%'),
+      circle('o', 'thumb', 'My skillz', 'stats', () => U.openStats(), R, '43.7%'),
+      circle('o', 'gridPlus', 'Daily challenge', 'daily', () => U.openDaily(), R, '62%', dailyLeft),
+      circle('o', 'info', 'About', 'about', () => U.openAbout(), R, '80.3%'),
+      h('button', { class: 'g-menu g-abs', 'data-act': 'single', style: { top: '57.6%' }, onclick: () => { tap(); U.pleaseWait(() => U.show('levels', nextLevel())); } }, 'Singleplayer'),
+      h('button', { class: 'g-menu g-abs', 'data-act': 'multi', style: { top: '66.5%' }, onclick: () => { tap(); U.pleaseWait(() => U.show('multi')); } }, 'Multiplayer'),
+      h('div', { class: 'g-paperwrap', html: paper }));
+  }
+  U.pleaseWait = function (then) {
+    if (BS.reduced()) { then(); return; }
+    const el = h('div', { class: 'g-wait' }, h('b', {}, 'Please wait..'), h('i'));
+    layer.append(el);
+    setTimeout(() => { if (!el.isConnected) return; el.remove(); then(); }, 420);
+  };
+
+  // ---------- level carousel ----------
+  /** The level to show first: the lowest open level without stars, otherwise the highest open one. */
+  function nextLevel() {
+    let last = 1;
+    for (let n = 1; n <= E.MAX_LEVEL; n++) { if (!store.isOpen(n)) continue; last = n; if (!store.get().stars[n]) return n; }
+    return last;
+  }
+  function renderLevels() {
+    if (!levelAt) levelAt = nextLevel();
+    const st = store.get();
+    const title = h('div', { class: 'g-at g-lvtitle', style: { top: '15.4%' } }, 'LEVEL ' + levelAt);
+    const counts = h('div', { class: 'g-at g-counts', style: { top: '22.9%' } },
+      h('span', { 'data-stars': '' }, h('b', {}, store.totalStars() + '\\' + E.totalPossible), h('i', { class: 'g-star40', html: art().star(true) })),
+      h('span', {}, h('b', { 'data-brains': '' }, String(st.brains)), h('i', { html: art().brain(42) })));
+    const ghost = h('div', { class: 'g-ghost', html: art().brain('100%', '#fff') });
+    const track = h('div', { class: 'g-track' });
+    const startB = h('button', { class: 'g-ob g-start', 'data-act': 'start', onclick: () => { tap(); start(levelAt); } }, 'START');
+    const row = h('div', { class: 'g-at g-startrow', style: { top: '76.4%' } },
+      h('button', { class: 'g-ob g-nav', 'data-act': 'prev', 'aria-label': 'Previous level', html: art().glyph('left', 24), onclick: () => { tap(); go(levelAt - 1); } }),
+      startB,
+      h('button', { class: 'g-ob g-nav', 'data-act': 'nextlv', 'aria-label': 'Next level', html: art().glyph('right', 24), onclick: () => { tap(); go(levelAt + 1); } }));
+    const isAndroid = /Android/i.test(navigator.userAgent);
+    const el = h('div', { class: 'g-stage g-levels', id: 'view-levels' }, ghost, track, title, counts, row,
+      isAndroid ? null : h('button', { class: 'g-homebtn', 'data-act': 'home', 'aria-label': 'Home', html: art().glyph('left', 22), onclick: () => { tap(); U.show('home'); } }));
+    const cards = new Map();
+    let pos = levelAt, drag = null, raf = 0;
+    const cardFor = (n) => {
+      const open = store.isOpen(n), s = st.stars[n] || 0;
+      const inner = h('div', { class: 'g-thumb', 'aria-hidden': 'true' });
+      const c = h('button', { class: 'g-lcard' + (open ? '' : ' locked'), 'data-level': n, 'aria-label': 'Level ' + n + (open ? '' : ', locked') },
+        inner,
+        open ? h('span', { class: 'g-strip' }, Array.from({ length: 5 }, (_, i) => h('i', { html: art().star(i < s) })))
+          : h('span', { class: 'g-lock' }, h('i', { html: art().padlock(150) }), h('b', {}, String(E.need(n)), h('em', { html: art().star(true) }))));
+      c.addEventListener('click', () => { if (el._moved) return; tap(); if (n === levelAt) start(n); else go(n); });
+      track.append(c);
+      BS.play.thumb(n, inner);
+      return c;
+    };
+    const layout = () => {
+      const W = el.clientWidth || 360, H = el.clientHeight || 640;
+      const cw = Math.min(H * 0.417 * 162 / 267, W * 0.56), base = cw / 360, gap = cw * 1.055;
+      const mid = Math.round(pos), want = new Set();
+      for (let n = mid - 2; n <= mid + 2; n++) if (n >= 1 && n <= E.MAX_LEVEL) want.add(n);
+      cards.forEach((c, n) => { if (!want.has(n)) { c.remove(); cards.delete(n); } });
+      want.forEach((n) => {
+        if (!cards.has(n)) cards.set(n, cardFor(n));
+        const c = cards.get(n), off = n - pos, k = 1 - 0.26 * Math.min(1, Math.abs(off));
+        c.style.transform = 'translate(-50%,-50%) translateX(' + (off * gap).toFixed(1) + 'px) scale(' + (base * k).toFixed(4) + ')';
+        c.style.zIndex = 10 - Math.round(Math.abs(off) * 2);
+      });
+    };
+    const setTitle = (n) => { levelAt = n; title.textContent = 'LEVEL ' + n; };
+    const glide = (to) => {
+      cancelAnimationFrame(raf);
+      const from = pos, t0 = performance.now(), ms = BS.reduced() ? 1 : Math.min(420, 220 + Math.abs(to - from) * 60);
+      (function f(now) { const k = Math.min(1, (now - t0) / ms), e = 1 - Math.pow(1 - k, 3); pos = from + (to - from) * e; layout(); if (k < 1) raf = requestAnimationFrame(f); else ghost.classList.remove('on'); })(t0);
+    };
+    const go = (n) => { n = Math.max(1, Math.min(E.MAX_LEVEL, n)); if (n !== levelAt) { setTitle(n); ghost.classList.add('on'); BS.audio.sfx('tick'); } glide(n); };
+    const start = (n) => {
+      if (!store.isOpen(n)) { BS.audio.sfx('bad'); info('Level locked', 'You need ' + E.need(n) + ' stars for this level', 'locked-ok'); return; }
+      BS.play.startLevel(n);
+    };
+    track.addEventListener('pointerdown', (e) => { cancelAnimationFrame(raf); el._moved = false; drag = { x: e.clientX, p: pos, v: 0, lx: e.clientX, lt: performance.now(), id: e.pointerId }; });
+    track.addEventListener('pointermove', (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const cw = Math.min(el.clientHeight * 0.417 * 162 / 267, el.clientWidth * 0.56), dx = e.clientX - drag.x;
+      if (Math.abs(dx) > 8 && !el._moved) { el._moved = true; ghost.classList.add('on'); try { track.setPointerCapture(e.pointerId); } catch (x) { /* synthetic */ } }
+      if (!el._moved) return;
+      const now = performance.now(); drag.v = (e.clientX - drag.lx) / Math.max(1, now - drag.lt); drag.lx = e.clientX; drag.lt = now;
+      pos = Math.max(0.6, Math.min(E.MAX_LEVEL + 0.4, drag.p - dx / (cw * 1.055)));
+      const n = Math.max(1, Math.min(E.MAX_LEVEL, Math.round(pos))); if (n !== levelAt) { setTitle(n); BS.audio.sfx('tick'); }
+      layout();
+    });
+    const up = () => {
+      if (!drag) return;
+      const fling = performance.now() - drag.lt < 90 ? -drag.v * 1.4 : 0; drag = null;
+      if (!el._moved) return;
+      const n = Math.max(1, Math.min(E.MAX_LEVEL, Math.round(pos + fling)));
+      setTitle(n); glide(n); setTimeout(() => { el._moved = false; }, 60);
+    };
+    track.addEventListener('pointerup', up); track.addEventListener('pointercancel', up);
+    el.addEventListener('wheel', (e) => { e.preventDefault(); go(levelAt + (e.deltaY + e.deltaX > 0 ? 1 : -1)); }, { passive: false });
+    el._layout = layout; el._go = go;
+    return el;
   }
 
-  // ---------- Versus ----------
-  function renderVersus() {
-    const box = h('div', { class: 'col' }, h('div', {}, h('div', { class: 't14 muted' }, 'Same level, same moment'), h('h1', { class: 'fr t32', style: { margin: '4px 0 0' } }, 'Versus')));
-    if (BS.versus) BS.versus.render(box); return box;
+  // ---------- multiplayer ----------
+  function renderMulti() {
+    const box = h('div', { class: 'g-multi' });
+    if (BS.versus) BS.versus.render(box);
+    const isAndroid = /Android/i.test(navigator.userAgent);
+    return h('div', { class: 'g-stage g-multiscreen', id: 'view-multi' }, h('div', { class: 'g-mtitle' }, 'MULTIPLAYER'), box,
+      isAndroid ? null : h('button', { class: 'g-homebtn', 'data-act': 'home', 'aria-label': 'Home', html: art().glyph('left', 22), onclick: () => { tap(); U.show('home'); } }));
   }
 
-  // ---------- Me ----------
-  function renderMe() {
-    const st = store.get(), r = E.rank(st.xp), si = signedIn(), nm = (si && S().me && S().me.username) || 'Player';
-    const list = [];
-    if (!si) list.push(h('button', { class: 'li press', 'data-act': 'signin', onclick: () => { tap(); U.openSignIn(); } }, h('span', { html: ic('cloud', 24) }), h('div', { class: 'grow t16 w6', style: { color: 'var(--accent)' } }, 'Sign in to sync'), h('span', { class: 'muted', html: ic('chevR', 20) })));
-    list.push(h('button', { class: 'li press', 'data-act': 'settings', onclick: () => { tap(); U.openSettings(); } }, h('span', { html: ic('sliders', 24) }), h('div', { class: 'grow t16' }, 'Settings'), h('span', { class: 'muted', html: ic('chevR', 20) })));
-    list.push(h('button', { class: 'li press', 'data-act': 'about', onclick: () => { tap(); U.openAbout(); } }, h('span', { html: ic('info', 24) }), h('div', { class: 'grow t16' }, 'About'), h('span', { class: 'muted', html: ic('chevR', 20) })));
-    const xp = h('i'); xp.style.transform = 'scaleX(' + Math.max(0.02, r.frac) + ')';
-    return h('div', { class: 'col' },
-      h('div', { class: 'row', style: { gap: '16px' } },
-        h('div', { class: 'avatar' }, (nm[0] || 'P').toUpperCase()),
-        h('div', { class: 'grow' }, h('h1', { class: 'fr t22', style: { margin: 0 } }, si ? nm : 'Guest'), h('div', { class: 't14 muted' }, si ? 'Synced' : 'Playing on this device'))),
-      h('div', { class: 'card', style: { padding: '24px', display: 'flex', flexDirection: 'column', gap: '16px' } },
-        h('div', {}, h('div', { class: 't12 cap muted' }, 'Rank'), h('div', { class: 'fr t32' }, r.name)),
-        h('div', { class: 'xp' }, xp),
-        h('div', { class: 't14 muted' }, store.totalStars() + ' stars · ' + store.cleared() + ' levels · best streak ' + (st.streak.best || 0))),
-      h('div', { class: 'list' }, list));
-  }
-
-  // ---------- Settings / About ----------
-  function toggleRow(icon, title, sub, on, set) {
-    const sw = h('span', { class: 'sw' + (on ? ' on' : '') });
-    const row = h('button', { class: 'li', role: 'switch', 'aria-checked': String(!!on), onclick: () => { on = !on; sw.classList.toggle('on', on); row.setAttribute('aria-checked', String(on)); set(on); BS.audio.haptic(6); } },
-      h('span', { html: ic(icon, 24) }), h('div', { class: 'grow t16' }, title, sub ? h('small', {}, sub) : null), sw);
-    return row;
-  }
+  // ---------- settings ----------
   U.openSettings = function () {
-    const st = store.get(), set = st.settings, A = BS.audio;
-    const themeNow = (MC() && MC().S.settings.theme) || 'light';
-    const seg = h('div', { class: 'seg', role: 'tablist' });
-    [['light', 'Light', 'sun'], ['dark', 'Dark', 'moon'], ['auto', 'Auto', 'auto']].forEach(([v, l, i]) => seg.append(h('button', { class: v === themeNow ? 'on' : '', 'data-theme-opt': v, onclick: (e) => { MC().core.setTheme(v); seg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === e.currentTarget)); A.haptic(6); } }, h('span', { html: ic(i, 18) }), l)));
-    const body = h('div', { class: 'col' },
-      h('div', { class: 'sec-h' }, 'Sound'),
-      h('div', { class: 'list' },
-        toggleRow('sound', 'Sound effects', null, set.sfx, (v) => { store.set((s) => { s.settings.sfx = v; }); if (v) A.sfx('good'); }),
-        toggleRow('music', 'Music', null, set.music, (v) => { store.set((s) => { s.settings.music = v; }); A.refresh(); }),
-        toggleRow('vibrate', 'Haptics', null, set.haptics, (v) => { store.set((s) => { s.settings.haptics = v; }); if (v) A.haptic(14); })),
-      h('div', { class: 'sec-h' }, 'Appearance'), seg,
-      h('div', { class: 'sec-h' }, 'Alerts'),
-      h('div', { class: 'list' },
-        h('button', { class: 'li press', 'data-act': 'alerts', onclick: () => { tap(); challengeAlerts(); } }, h('span', { html: ic('bell', 24) }), h('div', { class: 'grow t16' }, 'Challenge alerts', h('small', {}, 'Get told when a challenge is waiting')), h('span', { class: 'muted', html: ic('chevR', 20) })),
-        h('button', { class: 'li press', 'data-act': 'test-alert', onclick: () => { tap(); testAlert(); } }, h('span', { html: ic('flag', 24) }), h('div', { class: 'grow t16' }, 'Test challenge alert', h('small', {}, 'Sends one to your own devices')), h('span', { class: 'muted', html: ic('chevR', 20) }))),
-      h('div', { class: 'sec-h' }, 'Account'),
-      h('div', { class: 'list' },
-        h('button', { class: 'li press', 'data-act': 'redeem', onclick: () => { tap(); U.openRedeem(); } }, h('span', { html: ic('gift', 24) }), h('div', { class: 'grow t16' }, 'Redeem code'), h('span', { class: 'muted', html: ic('chevR', 20) })),
-        signedIn() ? h('button', { class: 'li press', 'data-act': 'signout', onclick: () => { tap(); signOut(); } }, h('span', { html: ic('logout', 24) }), h('div', { class: 'grow t16' }, 'Sign out')) : null,
-        h('button', { class: 'li press', onclick: () => { tap(); U.openAbout(); } }, h('span', { html: ic('info', 24) }), h('div', { class: 'grow t16' }, 'About'), h('span', { class: 'muted', html: ic('chevR', 20) }))));
-    U.pushPage('Settings', body);
+    const A = BS.audio;
+    const row = (title, value, fn, act) => {
+      const v = h('small', {}, value);
+      return h('button', { class: 'g-row', 'data-act': act, type: 'button', onclick: () => { tap(); fn(v); } }, h('b', {}, title), v);
+    };
+    const toggle = (title, key, on, off, after, act) => row(title, store.get().settings[key] ? on : off, (v) => {
+      store.set((s) => { s.settings[key] = !s.settings[key]; });
+      const now = store.get().settings[key]; v.textContent = now ? on : off; if (after) after(now);
+    }, act);
+    const d = U.dialog({ title: 'Settings', kind: 'deep', body: [
+      h('div', { class: 'g-rows' },
+        toggle('Sound', 'sfx', 'On', 'Off', (v) => { if (v) A.sfx('good'); }, 'sound'),
+        toggle('Music', 'music', 'On', 'Off', () => A.refresh(), 'music'),
+        toggle('Vibration', 'haptics', 'On', 'Off', (v) => { if (v) A.haptic(30); }, 'vibration'),
+        toggle('Color-blind', 'colorblind', 'Yes', 'No', (v) => root.classList.toggle('cb', v), 'colorblind'),
+        row('Challenge alerts', 'Get told when a challenge is waiting', () => { d.close(); challengeAlerts(); }, 'alerts'),
+        row('Test challenge alert', 'Sends one to your own devices', () => { d.close(); testAlert(); }, 'test-alert'),
+        row('Redeem code', 'Got a code? Enter it here', () => { d.close(); U.openRedeem(); }, 'redeem'),
+        signedIn() ? row('Sign out', 'Signed in as ' + ((S().me && S().me.username) || 'player'), () => { d.close(); signOut(); }, 'signout')
+          : row('Sign in', 'Guest · playing on this device', () => { d.close(); U.openSignIn(); }, 'signin')),
+    ] });
+  };
+
+  // ---------- brain shop / earning ----------
+  const giftTaken = () => (store.get().daily && store.get().daily.gift) === E.dayKey();
+  function claimGift() {
+    if (giftTaken()) return false;
+    store.set((s) => { s.daily.gift = E.dayKey(); s.brains += 3; }, true);
+    BS.audio.sfx('chest'); BS.toast('+3 Brains'); return true;
+  }
+  const own = () => h('p', { class: 'g-p g-ownline' }, 'You own: ' + store.get().brains, h('span', { html: art().brain(26) }));
+  U.openShop = function () {
+    const paint = () => {
+      d.body.replaceChildren(own(),
+        darkRow([h('b', {}, '3'), brainIc(), ' Daily gift'], giftTaken() ? 'Tomorrow' : 'Free', () => { claimGift(); paint(); }, 'gift', giftTaken()),
+        darkRow([h('b', {}, '3'), brainIc(), ' Daily challenge'], 'Play', () => { d.close(); U.openDaily(); }, 'shop-daily'),
+        darkRow([h('b', {}, '1'), brainIc(), ' Every new star'], 'Play', () => { d.close(); U.show('levels', nextLevel()); }, 'shop-play'),
+        darkRow([h('b', {}, '2'), brainIc(), ' First 1v1 win'], 'Play', () => { d.close(); U.show('multi'); }, 'shop-multi'),
+        h('p', { class: 'g-fine' }, 'Brains can not be bought. You win them by playing.'));
+    };
+    const d = U.dialog({ title: 'Brain shop', body: [] }); paint();
+  };
+  /** From the "Oops" screen: ways to get Brains without leaving the level. */
+  U.earn = function (after) {
+    const paint = () => {
+      d.body.replaceChildren(own(),
+        darkRow([h('b', {}, '3'), brainIc(), ' Daily gift'], giftTaken() ? 'Tomorrow' : 'Free', () => { claimGift(); paint(); }, 'gift', giftTaken()),
+        h('p', { class: 'g-fine' }, 'Every new star on a level gives one Brain, and the daily challenge gives three.'),
+        okBtn('Close', () => d.close(), 'earn-close'));
+    };
+    const d = U.dialog({ title: 'Earn Brains', body: [], onClose: after }); paint();
+  };
+  U.notEnough = function (after) {
+    const d = U.dialog({ title: 'Not enough Brains', body: [h('p', { class: 'g-p' }, 'You need more Brains for that.'), h('div', { class: 'g-two' }, okBtn('Close', () => d.close(), 'ne-close'), okBtn('Earn Brains', () => { d.close(); U.earn(after); }, 'ne-earn'))] });
+  };
+  U.saveMe = function (pick) {
+    const opt = (label, cost, v) => darkRow(label, [h('b', {}, String(cost)), brainIc()], () => { if (store.get().brains < cost) { d.close(); U.notEnough(); return; } d.close(); pick(v); }, 'save-' + v);
+    const d = U.dialog({ title: 'Save Me', body: [own(), opt('Pass this round', E.COST.pass, 'pass'), opt('Pass level with 5 stars', E.COST.perfect, 'perfect'), okBtn('Close', () => d.close(), 'save-close')] });
+  };
+
+  // ---------- daily challenge + streak ----------
+  U.openDaily = function () {
+    const st = store.get(), day = E.dayKey(), list = E.dailyGames(day, store.cleared() + 1), done = Math.min(3, st.dailyDone[day] || 0);
+    const alive = st.streak.last === day || st.streak.last === E.dayKey(Date.now() - 86400000), sn = alive ? st.streak.n : 0;
+    const tiles = list.map((x, i) => h('div', { class: 'g-dtile' + (i < done ? ' done' : '') }, h('span', { html: art().star(i < done) }), h('b', {}, E.NAMES[x.game]), h('small', {}, i < done ? 'Done today' : 'Game ' + (i + 1) + ' of 3')));
+    tiles.push(h('button', { class: 'g-dtile', 'data-act': 'streak', onclick: () => { tap(); openFreeze(); } }, h('span', { html: art().brain(40) }), h('b', {}, sn + ' day streak'), h('small', {}, 'Freeze: ' + (st.streak.freezes || 0))));
+    const d = U.dialog({ title: 'Daily challenge', body: [h('div', { class: 'g-dtiles' }, tiles),
+      h('div', { class: 'g-two' }, okBtn('Close', () => d.close(), 'daily-close'), okBtn(done >= 3 ? 'Play again' : 'Play', () => { d.close(); BS.play.startDaily(); }, 'daily-play'))] });
+  };
+  function openFreeze() {
+    const d = U.dialog({ title: 'Streak freeze', body: [own(), h('p', { class: 'g-p' }, 'A freeze covers one missed day, so your streak stays alive.'),
+      darkRow('Get one freeze', [h('b', {}, '3'), brainIc()], () => { if (store.get().brains < 3) { d.close(); U.notEnough(); return; } store.set((s) => { s.brains -= 3; s.streak.freezes = (s.streak.freezes || 0) + 1; }, true); BS.toast('Freeze added.'); d.close(); }, 'freeze'),
+      okBtn('Close', () => d.close(), 'freeze-close')] });
+  }
+  U.openStats = function () {
+    const st = store.get(), r = E.rank(st.xp);
+    const row = (a, b) => h('div', { class: 'g-row flat' }, h('b', {}, a), h('small', {}, b));
+    const d = U.dialog({ title: 'My skillz', kind: 'deep', body: [h('div', { class: 'g-rows' },
+      row('Rank', r.name), row('Stars', store.totalStars() + ' of ' + E.totalPossible), row('Levels cleared', String(store.cleared())), row('Best streak', (st.streak.best || 0) + ' days'), row('Brains', String(st.brains))),
+      okBtn('Close', () => d.close(), 'stats-close')] });
   };
   U.openAbout = function () {
-    const row = (a, b) => h('div', { style: { padding: '12px 0', borderBottom: '1px solid var(--hair)' } }, h('div', { class: 't14 w6' }, a), h('div', { class: 't14 muted' }, b));
-    U.pushPage('About', h('div', { class: 'col', style: { gap: '16px' } },
-      h('div', { class: 't14 muted' }, 'BrainSkillz ' + (window.MYCHAT_VERSION || '')),
-      h('p', { class: 't16', style: { margin: 0 } }, 'Short brain games for a calm minute or two. No ads, no payments.'),
-      h('div', { class: 'sec-h' }, 'Credits'),
-      h('div', {},
-        row('Music: Snowfall', 'By Kistol. CC0 1.0. opengameart.org/content/snowfall'),
-        row('Alert tone: Forget Me Not', 'By Kistol. CC0 1.0. opengameart.org/content/forget-me-not'),
-        row('Fonts', 'Fraunces and Inter Tight. SIL Open Font License 1.1.'),
-        row('Art, icons and Kiko', 'Original work for this app.'))));
+    const row = (a, b) => h('div', { class: 'g-row flat' }, h('b', {}, a), h('small', {}, b));
+    const d = U.dialog({ title: 'BrainSkillz', body: [h('div', { class: 'g-rows' },
+      row('How to play', 'Pass every round of a level. Be quick to win up to 5 stars.'),
+      row('Brains', 'One for each new star. Use them to retry a round or to pass it.'),
+      row('Version', String(window.MYCHAT_VERSION || '') + ' · no ads, no payments'),
+      row('Music and alert tone', 'Snowfall and Forget Me Not by Kistol, CC0 1.0 (opengameart.org)'),
+      row('Fonts', 'Acme and Roboto, SIL Open Font License 1.1'),
+      row('Art and sounds', 'Made for this app, Kiko the fox included')),
+      okBtn('Close', () => d.close(), 'about-close')] });
+  };
+  U.share = async function (text) {
+    try { if (navigator.share) { await navigator.share({ title: 'BrainSkillz', text }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+    try { await navigator.clipboard.writeText(text); BS.toast('Copied. Paste it anywhere.'); } catch (e) { BS.toast('Sharing is not available here.'); }
   };
 
-  // ---------- Challenge alerts ----------
+  // ---------- challenge alerts ----------
   async function challengeAlerts() {
     if (!signedIn()) { U.openSignIn('Sign in to get challenge alerts.'); return; }
     const ring = MC().ring;
@@ -195,32 +308,29 @@
     if (!signedIn()) { U.openSignIn('Sign in to test alerts.'); return; }
     try { await MC().ring.ring(true); BS.toast('Test alert on its way.'); } catch (e) { BS.toast('Could not send the test.'); }
   }
-  async function signOut() {
-    const sh = U.openSheet(h('div', { class: 'col' }, h('h2', { class: 'fr t22', style: { margin: 0 } }, 'Sign out?'), h('p', { class: 't14 muted', style: { margin: 0 } }, 'Your progress stays on this device. Alerts stop until you sign in again.'),
-      h('button', { class: 'btn pri', onclick: () => { sh.close(); MC().core.logout(); } }, 'Sign out'), h('button', { class: 'btn link', onclick: () => sh.close() }, 'Cancel')));
+  function signOut() {
+    const d = U.dialog({ title: 'Sign out?', body: [h('p', { class: 'g-p' }, 'Your progress stays on this device. Alerts stop until you sign in again.'), h('div', { class: 'g-two' }, okBtn('Cancel', () => d.close(), 'so-no'), okBtn('Sign out', () => { d.close(); MC().core.logout(); }, 'so-yes'))] });
   }
 
-  // ---------- Sign in ----------
+  // ---------- sign in ----------
+  const userInput = () => h('input', { id: 'f-user', name: 'username', autocomplete: 'username', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', maxlength: '20', placeholder: 'Username', 'aria-label': 'Username' });
+  const passInput = () => h('input', { id: 'f-pass', name: 'password', type: 'password', autocomplete: 'current-password', maxlength: '100', placeholder: 'Password', 'aria-label': 'Password' });
   U.openSignIn = function (why) {
     let mode = 'in';
-    const err = h('div', { class: 'err', role: 'alert' });
-    const user = h('input', { id: 'f-user', name: 'username', autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', maxlength: '20', placeholder: 'Username' });
-    const nameI = h('input', { id: 'f-name', autocomplete: 'nickname', maxlength: '40', placeholder: 'Display name' });
-    const pass = h('input', { id: 'f-pass', name: 'password', type: 'password', autocomplete: 'current-password', maxlength: '100', placeholder: 'Password' });
-    const nameF = h('div', { class: 'field', style: { display: 'none' } }, h('label', {}, 'Display name'), nameI);
-    const go = h('button', { class: 'btn pri', type: 'submit', 'data-act': 'signin-go' }, 'Sign in');
-    const sw = h('button', { class: 'btn link', type: 'button', style: { alignSelf: 'center' } }, 'New here? Create an account');
-    const title = h('h2', { class: 'fr t22', style: { margin: 0 } }, 'Sign in to sync');
-    const sub = h('p', { class: 't14 muted', style: { margin: 0 } }, why || 'Keep your progress on every device and play against a friend.');
-    const setMode = (m) => {
-      mode = m; nameF.style.display = m === 'up' ? '' : 'none'; go.firstChild.textContent = m === 'up' ? 'Create account' : 'Sign in';
-      title.textContent = m === 'up' ? 'Create your account' : 'Sign in to sync'; sw.textContent = m === 'up' ? 'I already have an account' : 'New here? Create an account';
-      pass.autocomplete = m === 'up' ? 'new-password' : 'current-password'; err.textContent = '';
-    };
-    sw.addEventListener('click', () => setMode(mode === 'in' ? 'up' : 'in'));
-    const form = h('form', { class: 'col', style: { gap: '16px' }, novalidate: true }, title, sub,
-      h('div', { class: 'field' }, h('label', {}, 'Username'), user), nameF, h('div', { class: 'field' }, h('label', {}, 'Password'), pass), err, go, sw);
-    const sh = U.openSheet(form);
+    const err = h('div', { class: 'g-err', role: 'alert' });
+    const user = userInput(), pass = passInput();
+    const nameI = h('input', { id: 'f-name', autocomplete: 'nickname', maxlength: '40', placeholder: 'Display name', 'aria-label': 'Display name', style: { display: 'none' } });
+    const go = h('button', { class: 'g-ob g-dok wide', type: 'submit', 'data-act': 'signin-go' }, 'Sign in');
+    const sw = h('button', { class: 'g-link', type: 'button', 'data-act': 'signin-switch' }, 'New here? Create an account');
+    const form = h('form', { class: 'g-form', novalidate: true }, h('p', { class: 'g-p' }, why || 'Keep your progress on every device and play against a friend.'), user, nameI, pass, err, go, sw);
+    const d = U.dialog({ title: 'Sign in', kind: 'form', body: [form], dismiss: false });
+    form.append(h('button', { class: 'g-link', type: 'button', 'data-act': 'signin-close', onclick: () => d.close() }, 'Close'));
+    sw.addEventListener('click', () => {
+      mode = mode === 'in' ? 'up' : 'in'; nameI.style.display = mode === 'up' ? '' : 'none'; go.textContent = mode === 'up' ? 'Create account' : 'Sign in';
+      sw.textContent = mode === 'up' ? 'I already have an account' : 'New here? Create an account'; pass.autocomplete = mode === 'up' ? 'new-password' : 'current-password'; err.textContent = '';
+      // no new accounts right now: say so at once, before anyone fills in the form
+      if (mode === 'up') Promise.resolve().then(() => MC().api.call('config')).then((c) => { if (c && c.full && mode === 'up' && !d.closed) inviteOnly(d); }).catch(() => { /* offline: the form stays */ });
+    });
     form.addEventListener('submit', async (ev) => {
       ev.preventDefault(); err.textContent = '';
       const un = user.value.trim().toLowerCase(), pw = pass.value, nm = nameI.value.trim();
@@ -230,26 +340,29 @@
         if (pw.length < 6) { err.textContent = 'Use at least 6 characters for the password.'; return; }
         if (!nm) { err.textContent = 'Add a display name.'; return; }
       }
-      go.disabled = true; go.firstChild.textContent = 'One moment';
+      go.disabled = true; go.textContent = 'One moment';
       try {
         const core = MC().core;
         if (mode === 'in') await core.login(un, pw); else await core.signup({ username: un, password: pw, name: nm });
-        sh.close(); await U.afterSignIn(true);
+        d.close(); await U.afterSignIn(true);
       } catch (e) {
-        err.textContent = friendly(e); go.disabled = false; go.firstChild.textContent = mode === 'up' ? 'Create account' : 'Sign in'; BS.audio.sfx('bad');
+        if (e && e.code === 'full') { if (!d.closed) inviteOnly(d); return; }
+        err.textContent = friendly(e); go.disabled = false; go.textContent = mode === 'up' ? 'Create account' : 'Sign in'; BS.audio.sfx('bad');
       }
     });
-    setTimeout(() => { try { user.focus(); } catch (e) { /* ignore */ } }, 400);
+    setTimeout(() => { try { user.focus(); } catch (e) { /* ignore */ } }, 300);
   };
+  /** New accounts are closed: an ordinary game message, not an error. */
+  function inviteOnly(form) { form.close(); info('Cloud sync', 'Cloud sync is invite-only right now. Keep playing as guest!', 'invite-ok'); }
   function friendly(e) {
     if (!e) return 'Something went wrong.';
     if (e.code === 'network') return 'Cannot reach the server. Check your connection.';
     if (e.code === 'rate_limited') return 'Too many tries. Please wait a moment.';
-    if (e.code === 'full') return 'This game is full for new accounts.';
+    if (e.code === 'full') return 'Cloud sync is invite-only right now. Keep playing as guest!';
     return e.message && e.message.length < 90 ? e.message : 'Something went wrong.';
   }
   /** After a login (or at start with a saved login): connect, sync progress, refresh the screens. */
-  U.afterSignIn = async function (fresh) {
+  U.afterSignIn = async function (fresh, opts) {
     try { await MC().core.startApp(); } catch (e) {
       if (e && e.code === 'auth') { MC().core.forceLogout('Your session ended. Sign in again to keep syncing.'); return; }
       U.offline = true; U.refresh(); if (fresh) BS.toast('Signed in. Waiting for a connection.');
@@ -258,80 +371,115 @@
     U.offline = false;
     await BS.sync.run();
     if (BS.versus) BS.versus.load();
-    try { MC().ring.register(); MC().ring.offerSetupOnce(); } catch (e) { /* not in the app */ }
+    try { MC().ring.register(); if (!(opts && opts.quiet)) MC().ring.offerSetupOnce(); } catch (e) { /* not in the app */ }
     U.refresh(); if (fresh) BS.toast('Signed in. Progress synced.');
   };
 
-  // ---------- Redeem code ----------
+  // ---------- redeem code ----------
+  // Works signed in, and also for a guest: the typed code stays only in this dialog's memory while the person signs in once on this
+  // device, then it is checked straight away. The code is never saved, logged or sent anywhere.
   U.openRedeem = function () {
-    const err = h('div', { class: 'err', role: 'alert' });
-    const input = h('input', { id: 'rc-input', type: 'text', name: 'redeem', placeholder: 'Enter code', autocomplete: 'off', autocorrect: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'done', maxlength: '64', 'data-lpignore': 'true', 'data-1p-ignore': 'true', 'data-form-type': 'other' });
-    const go = h('button', { class: 'btn pri', 'data-act': 'redeem-go', type: 'submit' }, 'Redeem');
-    const form = h('form', { class: 'col', novalidate: true, autocomplete: 'off' }, h('h2', { class: 'fr t22', style: { margin: 0 } }, 'Redeem code'), h('p', { class: 't14 muted', style: { margin: 0 } }, 'Got a code? Enter it here.'),
-      h('div', { class: 'field' }, h('label', { for: 'rc-input' }, 'Code'), input), err, go, h('button', { class: 'btn link', type: 'button', onclick: () => sh.close() }, 'Cancel'));
-    const sh = U.openSheet(form);
-    // One check at a time; a newer request while one is running is queued (latest wins), never dropped.
-    let busy = false, queued = false, last = '';
     const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
-    const waitReady = async () => { for (let i = 0; i < 40 && !(MC().S && MC().S.running); i++) await sleepMs(250); return !!(MC().S && MC().S.running); };
+    const waitReady = async () => { for (let i = 0; i < 48 && !(S().running); i++) await sleepMs(250); return !!S().running; };
     const attempt = async (v) => {
+      if (!(await waitReady())) return 'offline';
       let res = await MC().stealth.redeem(v);
       if (res === 'wrong' && v !== v.trim() && v.trim()) res = await MC().stealth.redeem(v.trim());      // a keyboard may add a space
       return res;
     };
-    const run = async (auto) => {
-      if (busy) { queued = true; return; }
-      const v = input.value; if (!v || (auto && v === last)) return;
-      if (!signedIn()) { err.textContent = 'Sign in to redeem a code.'; return; }
-      busy = true; go.disabled = true; err.textContent = ''; go.firstChild.textContent = 'Checking';
-      let res = 'wrong';
-      try { res = (await waitReady()) ? await attempt(v) : 'offline'; } catch (e) { res = 'offline'; }
-      busy = false; go.disabled = false; go.firstChild.textContent = 'Redeem';
-      if (res === 'ok') { input.value = ''; sh.close(); return; }
-      last = v;
-      if (queued) { queued = false; if (input.value !== v) { run(false); return; } }
-      err.textContent = res === 'offline' ? 'No connection. Try again in a moment.' : 'Invalid code';
-      if (res === 'wrong') { BS.audio.sfx('bad'); BS.anim(input, [{ transform: 'translateX(0)' }, { transform: 'translateX(-6px)' }, { transform: 'translateX(5px)' }, { transform: 'translateX(0)' }], 220); }
-    };
-    form.addEventListener('submit', (e) => { e.preventDefault(); run(false); });
-    // when the typed length equals the known code length, check at once (never on a half-typed code)
-    input.addEventListener('input', () => { err.textContent = ''; const n = MC().core.codeLen(); if (n && input.value.length === n) run(true); });
-    setTimeout(() => { try { input.focus(); } catch (e) { /* ignore */ } }, 400);
+    let held = '';                                       // only while the sign-in step is open
+    const d = U.dialog({ title: 'Redeem code', kind: 'form', body: [], dismiss: false, onClose: () => { held = ''; } });
+    const shake = (el) => { BS.audio.sfx('bad'); if (el.animate) el.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-7px)' }, { transform: 'translateX(6px)' }, { transform: 'translateX(0)' }], { duration: 230 }); };
+    const cancel = () => h('button', { class: 'g-link', type: 'button', 'data-act': 'redeem-close', onclick: () => d.close() }, 'Cancel');
+
+    function codeStep(message) {
+      const err = h('div', { class: 'g-err', role: 'alert' }, message || '');
+      const input = h('input', { id: 'rc-input', type: 'text', name: 'redeem', placeholder: 'Enter code', 'aria-label': 'Code', autocomplete: 'off', autocorrect: 'off', autocapitalize: 'off', spellcheck: 'false', inputmode: 'text', enterkeyhint: 'done', maxlength: '64', 'data-lpignore': 'true', 'data-1p-ignore': 'true', 'data-form-type': 'other' });
+      const go = h('button', { class: 'g-ob g-dok wide', 'data-act': 'redeem-go', type: 'submit' }, 'Redeem');
+      const form = h('form', { class: 'g-form', novalidate: true, autocomplete: 'off' }, h('p', { class: 'g-p' }, 'Got a code? Type it here.'), input, err, go, cancel());
+      d.body.replaceChildren(form);
+      // One check at a time; a newer request while one is running is queued (latest wins), never dropped.
+      let busy = false, queued = false, last = '';
+      const run = async (auto) => {
+        if (busy) { queued = true; return; }
+        const v = input.value; if (!v.trim() || (auto && v === last)) return;
+        if (!signedIn()) { if (!auto) signStep(v); return; }
+        busy = true; go.disabled = true; err.textContent = ''; go.textContent = 'Checking';
+        let res = 'wrong';
+        try { res = await attempt(v); } catch (e) { res = 'offline'; }
+        busy = false; go.disabled = false; go.textContent = 'Redeem';
+        if (res === 'ok') { input.value = ''; d.close(); return; }
+        last = v;
+        if (queued) { queued = false; if (input.value !== v) { run(false); return; } }
+        err.textContent = res === 'offline' ? 'No connection. Try again in a moment.' : 'Invalid code';
+        if (res === 'wrong') shake(input);
+      };
+      form.addEventListener('submit', (e) => { e.preventDefault(); run(false); });
+      // when the typed length equals the known code length, check at once (never on a half-typed code)
+      input.addEventListener('input', () => { err.textContent = ''; const n = MC().core.codeLen(); if (n && signedIn() && input.value.length === n) run(true); });
+      setTimeout(() => { try { input.focus(); } catch (e) { /* ignore */ } }, 250);
+    }
+
+    function signStep(code) {
+      held = code;
+      const err = h('div', { class: 'g-err', role: 'alert' });
+      const user = userInput(), pass = passInput();
+      const go = h('button', { class: 'g-ob g-dok wide', type: 'submit', 'data-act': 'signin-go' }, 'Continue');
+      const form = h('form', { class: 'g-form', novalidate: true }, h('p', { class: 'g-p' }, 'You are playing as a guest. Sign in on this device to check your code.'), user, pass, err, go, cancel());
+      d.body.replaceChildren(form);
+      form.addEventListener('submit', async (ev) => {
+        ev.preventDefault(); err.textContent = '';
+        const un = user.value.trim().toLowerCase(), pw = pass.value;
+        if (!un || !pw) { err.textContent = 'Enter your username and password.'; return; }
+        go.disabled = true; go.textContent = 'Checking';
+        try { await MC().core.login(un, pw); } catch (e) { err.textContent = friendly(e); go.disabled = false; go.textContent = 'Continue'; shake(pass); return; }
+        pass.value = '';
+        await U.afterSignIn(false, { quiet: true });
+        if (d.closed) return;
+        let res = 'wrong';
+        try { res = await attempt(held); } catch (e) { res = 'offline'; }
+        held = '';
+        if (res === 'ok') { d.close(); return; }
+        codeStep(res === 'offline' ? 'Signed in. No connection yet, try the code again.' : 'Invalid code');
+      });
+      setTimeout(() => { try { user.focus(); } catch (e) { /* ignore */ } }, 250);
+    }
+    codeStep();
   };
 
-  // ---------- tabs ----------
-  const RENDER = { home: renderHome, map: renderMap, versus: renderVersus, me: renderMe };
-  function paint(t) {
-    const v = views[t]; if (!v) return;
-    const keep = v.scrollTop; v.replaceChildren(RENDER[t]()); v.scrollTop = keep;
+  // ---------- screens ----------
+  const RENDER = { home: renderHome, levels: renderLevels, multi: renderMulti };
+  function paint() {
+    const el = RENDER[screen]();
+    screenEl.replaceChildren(el);
+    if (el._layout) el._layout();
   }
-  U.refresh = function () { if (!ready) return; paint(tab); };
-  U.show = function (t, instant) {
-    if (!views[t]) return;
-    if (t !== tab || !views[t].children.length) { tab = t; paint(t); }
-    Object.keys(views).forEach((k) => views[k].classList.toggle('on', k === t));
-    Object.keys(tabBtns).forEach((k) => { tabBtns[k].classList.toggle('on', k === t); tabBtns[k].setAttribute('aria-selected', String(k === t)); });
-    const i = TABS.findIndex((x) => x[0] === t); inkEl.style.transform = 'translateX(' + i * 100 + '%)';
-    if (t === 'map') { const c = views.map.querySelector('.node.cur') || views.map.querySelector('.node.done:last-of-type'); if (c) setTimeout(() => { views.map.scrollTop = c.offsetTop + c.closest('.zone').offsetTop - 220; }, instant ? 0 : 60); }
-    if (t === 'versus' && BS.versus) BS.versus.load();
+  U.refresh = function () { if (!ready || (BS.play && BS.play.active())) return; paint(); };
+  U.show = function (name, level) {
+    if (!RENDER[name]) name = 'home';
+    screen = name; if (name === 'levels' && level) levelAt = level;
+    paint();
+    if (name !== 'home') U.arm();
+    if (name === 'multi' && BS.versus) BS.versus.load();
   };
-  U.tab = () => tab;
+  U.screen = () => screen;
+  U.level = () => levelAt;
   U.root = () => root;
   U.layer = () => layer;
 
   U.init = function () {
     if (ready) return;
     root = document.getElementById('game'); if (!root) return;
-    root.style.setProperty('--spring', CSS.supports && CSS.supports('transition-timing-function', 'linear(0, 1)') ? BS.SPRING : BS.SPRING_FALLBACK);
-    TABS.forEach(([k]) => { views[k] = h('div', { class: 'view', id: 'view-' + k, role: 'tabpanel' }); root.append(views[k]); });
-    inkEl = h('i', { class: 'ink' });
-    tabsEl = h('nav', { class: 'tabs', role: 'tablist', 'aria-label': 'Main' }, inkEl, TABS.map(([k, label, icon]) => (tabBtns[k] = h('button', { class: 'tab', role: 'tab', 'data-tab': k, onclick: () => { if (tab !== k) { BS.audio.sfx('tap'); BS.audio.haptic(5); } U.show(k); } }, h('span', { html: ic(icon, 24) }), h('span', {}, label)))));
-    layer = h('div', { class: 'layer' });
-    root.append(tabsEl, layer);
-    store.on(() => { if (!BS.play || !BS.play.active()) U.refresh(); });
-    ready = true; U.show('home', true);
+    screenEl = h('div', { class: 'g-screens' });
+    layer = h('div', { class: 'g-layer' });
+    root.append(screenEl, layer);
+    root.classList.toggle('cb', !!store.get().settings.colorblind);
+    // redraw only when something shown on the current screen changed
+    let sig = '';
+    store.on(() => { const s = store.get(); const now = [store.totalStars(), s.brains, s.dailyDone[E.dayKey()] || 0].join('|'); if (now !== sig) { sig = now; U.refresh(); } });
+    window.addEventListener('resize', () => { const el = screenEl.firstChild; if (el && el._layout) el._layout(); });
+    ready = true; paint();
     root.addEventListener('pointerdown', () => { BS.audio.unlock(); BS.audio.music(true); }, { once: true });
     BS.audio.music(true);
   };
-  U.hideChrome = (on) => { tabsEl.style.display = on ? 'none' : ''; };
 })();

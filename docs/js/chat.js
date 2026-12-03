@@ -21,6 +21,7 @@
       const n = document.getElementById(id);
       if (n) n.classList.toggle('hidden', id !== name);
     });
+    if (MC.core && MC.core.applyTheme) MC.core.applyTheme();      // status bar colour follows the screen
   };
 
   const isMobile = () => window.matchMedia('(max-width: 767px)').matches;

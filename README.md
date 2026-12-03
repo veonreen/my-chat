@@ -123,7 +123,7 @@ Colour Shade ka "sort" mode, Comeback challenge, Versus me live rematch, level-w
 - App background me jaye / screen off ho => chat turant chhup jata hai (aasmaan), key memory se hat jati hai. Wapas aane par bas code type karo, login nahi.
 - **Logout** (ya midnight ke baad) par sab local data, saved session aur push subscription hat jati hai.
 - Server **har request par session dobara check** karta hai (socket par bhi). Password badalne par dusre devices ke session turant band.
-- Signup par ab koi key nahi poochi jati, isliye teesra insaan tabhi signup kar sakta hai jab 2 se kam users hon. Abhi dono accounts ban chuke hain (`MAX_USERS = 2`), to signup band hai.
+- **Signup permanently band** (v7.1): `server/docker-compose.yml` me `SIGNUP_ENABLED=false`. Naya account koi nahi bana sakta; app me error ki jagah game jaisa message aata hai: "Cloud sync is invite-only right now. Keep playing as guest!". Purane accounts ka login pehle jaisa. (Bilkul naye server install par, apne 2 account banane ke liye thodi der `true` karo, phir `false`.) `MAX_USERS = 2` limit bhi lagi hui hai.
 
 **Server (VPS) hardening**
 - **UFW firewall:** ports 22, 80, 443. **SSH:** sirf key, root/password login band. **Fail2ban**, **automatic security updates**.

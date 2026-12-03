@@ -1,3 +1,29 @@
+# PROGRESS (resume file) - BrainSkillz v7.1.0 (branch brainskillz-v71, from brainskillz-v7)
+
+Updated after every step. If the session breaks: read this, continue at "NEXT".
+Rules: NO live deploy / NO push to main without owner approval. design/ is gitignored (repo is PUBLIC); never put the redeem code in any file.
+
+## v7.1.0 task: rebuild BrainSkillz to look/play like "Skills - Logic Brain Games" (started 2026-12-03)
+- [x] Phase A reference: Play Store icon + 6 screenshots + YouTube videos -> design/skills-reference/ (frames in frames/<id>/, contact sheets in sheets/). Videos deleted after extraction.
+- [x] Phase B design/SKILLS-BIBLE.md
+- [x] Phase C build (UI replaced, engine/sync/stealth/alerts reused), side-by-side loop in design/compare/
+  - [x] engine.js (new level table), art.js, games/common.js + g1..g6 (29 mini-games), play.js, ui.js, versus.js, store.js, audio.js, game.css, index.html, sw.js (bs-v3), version 7.1.0, light native colours
+  - [x] boots in headless Chrome; bot cleared ALL 100 levels (PAR=1, batches), no page errors
+  - [x] side-by-side comparisons (design/compare/compare.cjs -> design/compare/*.jpg, 36 screens), differences fixed over 3 passes; font switched to Acme (exact match, docs/fonts/acme.ttf)
+  - [x] UI/redeem/privacy test tools/ui-test/bs7.cjs: 46/46 pass, no page errors
+- [x] Redeem fix (guest: inline sign-in then code checked; signed in: unchanged; input autocap/correct/spellcheck off, trim)
+- [x] Tests on final code: bot 100/100 (4 batches of 25, PAR=1); server suites 233/233; tools/ui-test/bs7.cjs 46/46 (redeem, privacy, alerts, 1v1, back button)
+- [x] Review artifact (private): https://claude.ai/artifact/FpVRLEpYRnftjw6x2X16Xw  (builder design/compare/artifact.cjs)
+- [x] Local preview: tools/preview.cmd -> http://localhost:8130 (127.0.0.1 only, throwaway data in %TEMP%/brainskillz-preview-data)
+- [x] APK release/BrainSkillz-7.1.0.apk (7100 / 7.1.0, same signer 0b5afc5e…). It loads the LIVE site, so the new UI appears only after the web deploy.
+- [x] Owner change request (2026-12-03): sign-up closed -> game-style box "Cloud sync is invite-only right now. Keep playing as guest!" (no error); server SIGNUP_ENABLED=false in server/docker-compose.yml (code default stays open for tests/preview). Tests: server/test/signup.js 10/10, all server suites 243/243, bs7.cjs 50/50. LIVE not changed yet (live 6.2.0 already reports full: 2/2 users, but the permanent switch arrives with the deploy; after deploy check SIGNUP_ENABLED inside the mychat container).
+- [ ] STOPPED for owner approval. Nothing deployed, nothing pushed, v7.1.0 work NOT yet committed.
+- LIVE TODAY (checked read-only 2026-12-03): Galaxy Relax 6.2.0 on BOTH web and VPS (rolled back 2026-12-02; /api/game/sync = 404). So 7.1.0 needs a SERVER deploy too (server/game.js, server.js, Dockerfile).
+- After "yes": (1) commit on brainskillz-v71 after secret scan (2) VPS backup, count users/messages, rebuild ONLY the mychat container, counts + n8n/Evolution/Traefik unchanged (3) web: a NEW commit on main whose tree = brainskillz-v71 tree (a plain merge will NOT work: main already contains v7.0.x and then the rollback commit; no force push) (4) read-only live checks, no test signups on live (5) then install the APK. Once 7100 is installed, going back to 6.2.0 needs uninstall or a 6.2.0 build with versionCode > 7100.
+- Inferred (not seen in footage): some game rules (pairs misses, months order, fruit, vibration, faces), level placement 22,25,27,29,30,32-34,36+, multiplayer look; L40 clock game not built.
+
+---
+
 # PROGRESS (resume file) - Galaxy Relax v6.2.0
 
 Updated after every step. If the session breaks: read this, continue at "NEXT".

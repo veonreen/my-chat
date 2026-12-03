@@ -4,12 +4,12 @@
 const http = require('http'), fs = require('fs'), path = require('path');
 const puppeteer = require(path.join(process.env.TEST_NODE_MODULES || '', 'puppeteer-core'));
 const ROOT = path.join(__dirname, '..', '..'), PORT = 8124;
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.png': 'image/png', '.svg': 'image/svg+xml', '.mp3': 'audio/mpeg' };
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.png': 'image/png', '.svg': 'image/svg+xml', '.mp3': 'audio/mpeg' };
 const [a, b] = (process.env.LEVELS || '1-100').split('-').map(Number), PAR = +(process.env.PAR || 4);
 (async () => {
   const web = http.createServer((q, s) => {
     let u = decodeURIComponent(q.url.split('?')[0]); if (u === '/') u = '/index.html';
-    if (u === '/js/config.js') { s.setHeader('Content-Type', 'text/javascript'); return s.end('window.MYCHAT_API="http://127.0.0.1:1";window.MYCHAT_VERSION="7.0.0";'); }
+    if (u === '/js/config.js') { s.setHeader('Content-Type', 'text/javascript'); return s.end('window.MYCHAT_API="http://127.0.0.1:1";window.MYCHAT_VERSION="7.1.0";'); }
     const f = path.join(ROOT, 'docs', u);
     if (!f.startsWith(path.join(ROOT, 'docs')) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { s.statusCode = 404; return s.end('nf'); }
     s.setHeader('Content-Type', MIME[path.extname(f)] || 'application/octet-stream'); fs.createReadStream(f).pipe(s);

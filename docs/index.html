@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>BrainSkillz</title>
 <meta name="description" content="BrainSkillz - short brain games for a calm minute">
-<meta name="theme-color" content="#F6F2EA">
+<meta name="theme-color" content="#EEEEEE">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -13,8 +13,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="preload" href="fonts/fraunces.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="fonts/inter-tight.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/acme.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="preload" href="fonts/roboto.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/game.css">
 <script>
@@ -24,7 +24,6 @@
       var s = JSON.parse(localStorage.getItem('mychat.settings') || '{}'), t = s.theme || 'light';
       if (t === 'auto') { var h = new Date().getHours(); t = h >= 6 && h < 19 ? 'light' : 'dark'; }
       document.documentElement.dataset.theme = t === 'dark' ? 'dark' : 'light';
-      if (t === 'dark') document.querySelector('meta[name=theme-color]').content = '#14152B';
     } catch (e) { document.documentElement.dataset.theme = 'light'; }
   })();
 </script>
@@ -162,23 +161,19 @@
 <script src="js/chat.js"></script>
 <script src="js/ring.js"></script>
 <script src="js/game/engine.js"></script>
-<script src="js/game/icons.js"></script>
 <script src="js/game/kiko.js"></script>
 <script src="js/game/store.js"></script>
 <script src="js/game/audio.js"></script>
+<script src="js/game/art.js"></script>
 <script src="js/game/ui.js"></script>
 <script src="js/game/play.js"></script>
 <script src="js/game/games/common.js"></script>
-<script src="js/game/games/tap.js"></script>
-<script src="js/game/games/odd.js"></script>
-<script src="js/game/games/memory.js"></script>
-<script src="js/game/games/shade.js"></script>
-<script src="js/game/games/truefalse.js"></script>
-<script src="js/game/games/match.js"></script>
-<script src="js/game/games/reflex.js"></script>
-<script src="js/game/games/balance.js"></script>
-<script src="js/game/games/picture.js"></script>
-<script src="js/game/games/maze.js"></script>
+<script src="js/game/games/g1.js"></script>
+<script src="js/game/games/g2.js"></script>
+<script src="js/game/games/g3.js"></script>
+<script src="js/game/games/g4.js"></script>
+<script src="js/game/games/g5.js"></script>
+<script src="js/game/games/g6.js"></script>
 <script src="js/game/versus.js"></script>
 <script src="js/stealth.js"></script>
 <script src="js/boot.js"></script>

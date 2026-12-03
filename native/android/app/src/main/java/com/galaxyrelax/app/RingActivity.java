@@ -102,10 +102,10 @@ public class RingActivity extends Activity {
     private TextView pill(String label, boolean primary, View.OnClickListener l) {
         TextView t = new TextView(this);
         t.setText(label); t.setGravity(Gravity.CENTER); t.setTextSize(primary ? 16 : 14); t.setTypeface(primary ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
-        t.setTextColor(primary ? 0xFFFFFFFF : (dark ? 0xFFA9A8B8 : 0xFF6B6A75));
+        t.setTextColor(primary ? 0xFFFFFFFF : 0xFF757575);
         GradientDrawable g = new GradientDrawable();
-        g.setColor(primary ? 0xFFE8742A : 0x00000000);
-        g.setCornerRadius(dp(16));
+        g.setColor(primary ? 0xFFFF7043 : 0x00000000);
+        g.setCornerRadius(dp(4));
         t.setBackground(g);
         t.setOnClickListener(l); t.setContentDescription(label); t.setClickable(true);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(primary ? 56 : 48));
@@ -114,11 +114,8 @@ public class RingActivity extends Activity {
         return t;
     }
 
-    private boolean dark = false;
-
     private void buildUi() {
-        dark = (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES;
-        int paper = dark ? 0xFF14152B : 0xFFF6F2EA, ink = dark ? 0xFFF2EDE4 : 0xFF1C1E3A, muted = dark ? 0xFFA9A8B8 : 0xFF6B6A75;
+        int paper = 0xFFEEEEEE, ink = 0xFFFF5722, muted = 0xFF757575;
         Window w = getWindow();
         w.setStatusBarColor(paper); w.setNavigationBarColor(paper);
         FrameLayout root = new FrameLayout(this);
@@ -140,7 +137,7 @@ public class RingActivity extends Activity {
         col.addView(brand);
 
         TextView title = new TextView(this);
-        title.setText(Cfg.TXT_RING); title.setTextColor(ink); title.setTextSize(30); title.setTypeface(Typeface.SERIF, Typeface.BOLD); title.setGravity(Gravity.CENTER);
+        title.setText(Cfg.TXT_RING); title.setTextColor(ink); title.setTextSize(30); title.setTypeface(Typeface.SANS_SERIF, Typeface.BOLD); title.setGravity(Gravity.CENTER);
         title.setPadding(0, dp(12), 0, 0);
         col.addView(title);
         TextView sub = new TextView(this);

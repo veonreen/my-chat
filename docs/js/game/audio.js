@@ -47,8 +47,13 @@
       else if (kind === 'fail') { tone(330, 247, t, 0.28, 0.1, 'triangle', 0.02); tone(247, 196, t + 0.16, 0.34, 0.09, 'triangle', 0.02); }
       else if (kind === 'tick') tone(900, 900, t, 0.03, 0.035);
       else if (kind === 'swoosh') { tone(300, 800, t, 0.14, 0.05, 'sine', 0.03); }
+      else if (kind === 'x') { tone(220, 110, t, 0.22, 0.13, 'sawtooth', 0.006); tone(165, 82, t + 0.09, 0.26, 0.1, 'square', 0.008); }
+      else if (kind === 'pass') { tone(660, 660, t, 0.08, 0.09, 'triangle'); tone(990, 990, t + 0.07, 0.16, 0.09, 'triangle'); }
+      else if (kind === 'dot') { const f = 392 * Math.pow(2, ((i | 0) % 12) / 12); tone(f, f, t, 0.14, 0.09, 'triangle'); }
     } catch (e) { /* ignore */ }
   }
+  /** A game sound the player has to hear (sound and buzz games): plays even with effects switched off. */
+  function note(freq, ms, type, vol) { unlock(); if (!ctx) return; try { tone(freq, freq, ctx.currentTime, (ms || 400) / 1000, vol || 0.16, type || 'sine', 0.02); } catch (e) { /* ignore */ } }
   function haptic(p) { if (!cfg().haptics) return; try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) { /* ignore */ } }
 
   // ---- music ----
@@ -74,5 +79,5 @@
     else if (!m.paused) fadeTo(0, 500, () => { if (!(musicWant && cfg().music && !document.hidden)) m.pause(); });
   }
   document.addEventListener('visibilitychange', () => music_(musicWant));
-  BS.audio = { unlock, sfx, haptic, music: music_, refresh: () => music_(musicWant), isMusicWanted: () => musicWant };
+  BS.audio = { unlock, sfx, note, haptic, music: music_, refresh: () => music_(musicWant), isMusicWanted: () => musicWant };
 })();

@@ -44,10 +44,10 @@
     v: 1, brains: 5, xp: 0, clears: 0, lastChest: -9, name: '',
     stars: {}, best: {}, bestMs: {},
     streak: { n: 0, last: '', best: 0, freezes: 0 }, dailyDone: {}, daily: { day: '', done: [] },
-    wallet_upd: 0, rankSeen: 0, matchWon: [], settings: { sfx: true, music: true, haptics: true }, intro: {},
+    wallet_upd: 0, rankSeen: 0, matchWon: [], settings: { sfx: true, music: false, haptics: true, colorblind: false }, intro: {},
   });
   let st = fresh(), listeners = [];
-  try { const raw = localStorage.getItem(KEY); if (raw) st = Object.assign(fresh(), JSON.parse(raw)); st.settings = Object.assign({ sfx: true, music: true, haptics: true }, st.settings); st.streak = Object.assign(fresh().streak, st.streak); } catch (e) { /* new */ }
+  try { const raw = localStorage.getItem(KEY); if (raw) st = Object.assign(fresh(), JSON.parse(raw)); st.settings = Object.assign(fresh().settings, st.settings); st.daily = Object.assign(fresh().daily, st.daily); st.intro = Object.assign({}, st.intro); st.streak = Object.assign(fresh().streak, st.streak); } catch (e) { /* new */ }
   let saveT = 0;
   function save() { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* full */ } }, 80); }
   const store = (BS.store = {
@@ -61,6 +61,8 @@
   /** highest level the player may open (next after the last cleared) */
   store.unlocked = () => { let m = 0; for (const k in st.stars) if (st.stars[k] > 0) m = Math.max(m, +k); return Math.min(E.MAX_LEVEL, m + 1); };
   store.totalStars = () => Object.values(st.stars).reduce((a, b) => a + b, 0);
+  /** A level is open when enough stars were won, or it was played before. */
+  store.isOpen = (n) => n >= 1 && n <= E.MAX_LEVEL && (E.need(n) <= store.totalStars() || (st.stars[n] || 0) > 0);
   store.cleared = () => Object.values(st.stars).filter((x) => x > 0).length;
   store.addBrains = (n) => store.set((s) => { s.brains = Math.max(0, s.brains + n); }, true);
   store.addXp = (n) => store.set((s) => { s.xp += n; });

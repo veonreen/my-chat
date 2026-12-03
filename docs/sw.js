@@ -1,14 +1,13 @@
 /* BrainSkillz service worker: app shell cache (opens offline) + the quiet "new level" alert + the daily-challenge alert. */
-const CACHE = 'bs-v2';
+const CACHE = 'bs-v3';
 try { self.window = self; importScripts('js/config.js'); } catch (e) { /* offline at install: ring replies are skipped until the next start */ }   // gives self.MYCHAT_API   // change this with every release => old cache is deleted and both phones get the new version
 const SHELL = [
   './', 'index.html', 'css/style.css', 'manifest.webmanifest',
   'js/config.js', 'js/icons.js', 'js/util.js', 'js/crypto.js', 'js/vendor/socket.io.min.js', 'js/api.js', 'js/emoji.js', 'js/fx.js',
   'js/app.js', 'js/chat.js', 'js/ring.js', 'js/stealth.js', 'js/boot.js', 'js/kdf-worker.js', 'js/vendor/argon2.js',
-  'css/game.css', 'js/game/engine.js', 'js/game/icons.js', 'js/game/kiko.js', 'js/game/store.js', 'js/game/audio.js', 'js/game/ui.js', 'js/game/play.js', 'js/game/versus.js',
-  'js/game/games/common.js', 'js/game/games/tap.js', 'js/game/games/odd.js', 'js/game/games/memory.js', 'js/game/games/shade.js', 'js/game/games/truefalse.js',
-  'js/game/games/match.js', 'js/game/games/reflex.js', 'js/game/games/balance.js', 'js/game/games/picture.js', 'js/game/games/maze.js',
-  'fonts/fraunces.woff2', 'fonts/inter-tight.woff2', 'fonts/sora.woff2', 'fonts/manrope.woff2',
+  'css/game.css', 'js/game/engine.js', 'js/game/kiko.js', 'js/game/store.js', 'js/game/audio.js', 'js/game/art.js', 'js/game/ui.js', 'js/game/play.js', 'js/game/versus.js',
+  'js/game/games/common.js', 'js/game/games/g1.js', 'js/game/games/g2.js', 'js/game/games/g3.js', 'js/game/games/g4.js', 'js/game/games/g5.js', 'js/game/games/g6.js',
+  'fonts/acme.ttf', 'fonts/roboto.woff2', 'fonts/sora.woff2', 'fonts/manrope.woff2',
   'icons/logo.svg', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
 

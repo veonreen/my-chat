@@ -76,9 +76,7 @@ public class MainActivity extends BridgeActivity {
 
     private void applyCoverTheme() {
         if (cover == null) return;
-        SharedPreferences p = getSharedPreferences(Cfg.PREFS, Context.MODE_PRIVATE);
-        boolean light = "light".equals(p.getString(Cfg.PREF_THEME, "light"));
-        int[] c = light ? new int[]{0xFFF6F2EA, 0xFFF6F2EA} : new int[]{0xFF14152B, 0xFF14152B};
+        int[] c = new int[]{0xFFEEEEEE, 0xFFEEEEEE};        // the game is always light
         cover.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, c));
     }
 

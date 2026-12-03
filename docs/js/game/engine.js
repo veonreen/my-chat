@@ -1,5 +1,5 @@
 /* BrainSkillz: level engine. Pure functions only (no DOM), so a bot / Node test can use them too.
- * Levels are generated from seeds: 100 levels = 10 zones x 10. */
+ * Levels are generated from seeds; the level number decides the game, its variant, difficulty and the stars needed to open it. */
 (function (root) {
   const E = {};
   const BS = (root.BS = root.BS || {});
@@ -20,46 +20,74 @@
     return r;
   };
 
-  // ---- games ----
-  // G = the rotation order from the design doc; only games that have been built (registered in BS.games) take part.
-  E.ORDER = ['tap', 'odd', 'truefalse', 'memory', 'reflex', 'picture', 'shade', 'match', 'maze', 'balance'];
-  E.NAMES = { tap: 'Tap in Sequence', odd: 'Odd One Out', memory: 'Memory Grid', match: 'Match the Items', shade: 'Colour Shade', truefalse: 'Is This Correct?', reflex: 'Reflex', balance: 'Balance Logic', picture: 'Match the Picture', maze: 'Maze' };
-  E.available = function () { const g = BS.games || {}; const a = E.ORDER.filter((id) => g[id]); return a.length ? a : ['tap']; };
-  E.ZONES = ['Sunrise', 'Meadow', 'Harbour', 'Forest', 'Dunes', 'Canyon', 'Glacier', 'Old Town', 'Night Sky', 'Summit'];
+  // ---- games: rounds per level ----
+  E.ROUNDS = {
+    odd: 4, order: 2, pairs: 2, truefalse: 4, stroop: 3, sequence: 3, aquarium: 3, stopball: 2, countpics: 2, shade: 5,
+    picmem: 3, shell: 5, bulbs: 2, shadeorder: 2, colormem: 3, swipebars: 2, maths: 3, sounds: 3, days: 3, faces: 3,
+    countdots: 3, wheels: 5, allblack: 3, slide: 2, lines: 4, triangles: 4, vibe: 3, fruit: 3, swipeshape: 4,
+  };
+  E.NAMES = {
+    odd: 'Odd Character', order: 'Number Order', pairs: 'Card Pairs', truefalse: 'True or False', stroop: 'Colour Button', sequence: 'Card Order',
+    aquarium: 'Aquarium', stopball: 'Stop the Ball', countpics: 'Count the Pictures', shade: 'Lighter Tile', picmem: 'Picture Memory', shell: 'Follow the Donut',
+    bulbs: 'Light Bulbs', shadeorder: 'Order the Shades', colormem: 'Colour Memory', swipebars: 'Swipe the Bars', maths: 'Quick Maths', sounds: 'Sound Check',
+    days: 'Day Logic', faces: 'Sad Faces', countdots: 'Count Up', wheels: 'Fastest Wheel', allblack: 'All Black', slide: 'Slide Puzzle', lines: 'Longest Line',
+    triangles: 'Size Hunt', vibe: 'Count the Buzz', fruit: 'Heaviest Fruit', swipeshape: 'Shape Swipe',
+  };
+  E.ORDER = Object.keys(E.ROUNDS);
+
+  /* 'game' or 'game:variant'. Levels 1-35 follow the researched order; later levels mix the same games at higher difficulty. */
+  const FIRST = ['odd', 'order', 'pairs', 'truefalse', 'stroop', 'sequence', 'aquarium', 'stopball', 'countpics', 'shade',
+    'picmem', 'shell', 'bulbs', 'shadeorder', 'colormem', 'swipebars', 'maths', 'sounds', 'days', 'faces',
+    'order:odd', 'swipeshape', 'countdots', 'wheels', 'fruit', 'allblack', 'vibe', 'slide', 'stroop', 'shade',
+    'lines', 'sequence', 'maths', 'pairs', 'triangles'];
+  const LATER = ['odd', 'bulbs', 'aquarium', 'wheels', 'order', 'picmem', 'countdots:stripes', 'swipebars', 'shell', 'truefalse', 'faces', 'colormem', 'vibe',
+    'stopball', 'days', 'allblack', 'lines', 'shadeorder', 'countpics', 'fruit', 'slide', 'sounds', 'swipeshape', 'triangles'];
+  const FIXED = { 41: 'vibe', 48: 'countdots:stripes', 62: 'triangles:square', 74: 'order:months', 90: 'fruit' };
   E.MAX_LEVEL = 100;
+  const TABLE = [];
+  (function () {
+    let j = 0;
+    for (let n = 1; n <= E.MAX_LEVEL; n++) TABLE[n] = n <= FIRST.length ? FIRST[n - 1] : FIXED[n] || LATER[j++ % LATER.length];
+  })();
+
+  /** Total stars needed before level n opens. */
+  const NEED = [0, 0, 0, 0, 1, 2, 6, 9, 14, 17, 20, 24, 28, 32, 36, 39, 43, 47, 51, 55, 59, 64, 68, 72, 76, 80, 84, 88, 93];
+  E.need = (n) => (n < NEED.length ? NEED[Math.max(0, n)] : Math.floor(93 + (n - 28) * 4.68));
+  E.totalPossible = E.MAX_LEVEL * 5;
 
   E.levelInfo = function (n) {
     n = Math.max(1, Math.min(E.MAX_LEVEL, n | 0));
-    const z = Math.floor((n - 1) / 10), p = (n - 1) % 10, boss = p === 9;
-    const av = E.available();
-    const game = av[(p + 3 * z) % av.length];
-    let d = z + p / 10; if (n <= 2) d = Math.min(d, 0.3);
-    const rounds = (n <= 30 ? 3 : n <= 70 ? 4 : 5) + (boss ? 1 : 0);
-    return { n, zone: z, pos: p, zoneName: E.ZONES[z], boss, game, name: E.NAMES[game], rounds, d };
+    const [game, variant] = TABLE[n].split(':');
+    let seen = 0; for (let k = 1; k < n; k++) if (TABLE[k].split(':')[0] === game) seen++;
+    const d = Math.min(9, seen * 2.2 + n / 40);
+    return { n, game, variant: variant || '', name: E.NAMES[game], rounds: E.ROUNDS[game], d, need: E.need(n) };
   };
   /** Difficulty of one round: rises inside the level (round 1 gentle, last round hardest). */
-  E.roundD = (info, r) => Math.min(9.9, info.d + 0.15 * r);
+  E.roundD = (info, r) => Math.min(9.9, info.d + 0.25 * r);
   E.roundSeed = (info, r, salt) => E.hash('lv' + info.n + ':' + r + ':' + (salt || ''));
 
   // ---- scoring ----
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
-  /** One round result {ok, right, wrong, ms, limitMs, skipped} -> {acc, speed} (both 0..1). */
+  /** One round result {ok, right, wrong, ms, limitMs, skipped, q} -> {acc, speed} (both 0..1). q = quality for estimate games. */
   E.roundScore = function (r) {
     if (!r || r.skipped || !r.ok) return { acc: r && r.skipped ? 0 : clamp((r && r.right || 0) / Math.max(1, (r && (r.right + r.wrong)) || 1), 0, 1) * 0.4, speed: 0 };
-    const acc = r.right / Math.max(1, r.right + r.wrong);
+    const acc = r.q != null ? clamp(r.q, 0, 1) : (r.right + r.wrong ? r.right / (r.right + r.wrong) : 1);
     const t = clamp(r.ms / Math.max(1, r.limitMs), 0, 1);
     const speed = t <= 0.35 ? 1 : t >= 0.95 ? 0 : 1 - (t - 0.35) / 0.6;
     return { acc, speed };
   };
-  E.levelScore = function (rounds, brainsUsed) {
+  E.levelScore = function (rounds, helps) {
     if (!rounds.length) return 0;
     let a = 0, s = 0;
     rounds.forEach((r) => { const x = E.roundScore(r); a += x.acc; s += x.speed; });
     a /= rounds.length; s /= rounds.length;
-    return clamp(Math.round(60 * a + 40 * s - 5 * (brainsUsed || 0)), 0, 100);
+    return clamp(Math.round(60 * a + 40 * s - 8 * (helps || 0)), 0, 100);
   };
   E.starsFor = (score) => (score >= 95 ? 5 : score >= 85 ? 4 : score >= 70 ? 3 : score >= 50 ? 2 : 1);
   E.nextStarAt = (stars) => [0, 50, 70, 85, 95, 101][clamp(stars, 1, 5)];
+
+  // ---- brain costs ----
+  E.COST = { retry: 2, pass: 4, perfect: 20 };
 
   // ---- ranks / xp ----
   E.RANKS = ['Rookie', 'Sparker', 'Thinker', 'Puzzler', 'Strategist', 'Tactician', 'Sage', 'Mastermind', 'Genius', 'Legend'];
@@ -75,10 +103,9 @@
   E.dayKey = (t) => new Date((t == null ? Date.now() : t) + IST).toISOString().slice(0, 10);
   E.dayNum = (key) => Math.floor(Date.parse(key + 'T00:00:00Z') / 86400000);
   E.dailyGames = function (day, level) {
-    const av = E.available(), r = E.rng('daily:' + day), pool = r.shuffle(av);
-    const list = pool.slice(0, Math.min(3, pool.length));
+    const r = E.rng('daily:' + day), pool = r.shuffle(E.ORDER);
     const d = clamp((Math.max(1, level | 0) - 1) / 11, 0, 8);
-    return list.map((game, i) => ({ game, d: Math.min(9.9, d + i * 0.2), seed: E.hash('daily:' + day + ':' + game) }));
+    return pool.slice(0, 3).map((game, i) => ({ game, d: Math.min(9.9, d + i * 0.2), seed: E.hash('daily:' + day + ':' + game) }));
   };
   /** Streak after doing one daily game on `day`. Returns { n, used (freezes spent), reward }. Pure: caller applies. */
   E.streakAfter = function (st, day) {

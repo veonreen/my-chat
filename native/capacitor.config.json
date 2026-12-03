@@ -9,7 +9,7 @@
     "allowNavigation": ["veonreen.github.io", "chat.srv1898582.hstgr.cloud"]
   },
   "android": {
-    "backgroundColor": "#F6F2EA",
+    "backgroundColor": "#EEEEEE",
     "allowMixedContent": false,
     "webContentsDebuggingEnabled": false,
     "loggingBehavior": "none"

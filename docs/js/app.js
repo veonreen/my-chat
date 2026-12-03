@@ -27,7 +27,7 @@
   // ================= Theme: Light (default), Dark, Auto =================
   // Auto = Light from 6 AM to 7 PM, Dark at night.
   const THEMES = ['light', 'dark', 'auto'];
-  const THEME_BAR = { light: '#FBF7F2', dark: '#0A0A0C' };
+  const THEME_BAR = { light: '#F6F2EA', dark: '#14152B', game: '#EEEEEE' };
   const resolvedTheme = () => {
     const t = THEMES.includes(S.settings.theme) ? S.settings.theme : 'light';
     if (t !== 'auto') return t;
@@ -38,7 +38,8 @@
     const r = resolvedTheme(), changed = document.documentElement.dataset.theme !== r;
     document.documentElement.dataset.theme = r;
     const meta = document.querySelector('meta[name=theme-color]');
-    if (meta) meta.content = THEME_BAR[r];
+    const g = document.getElementById('game');
+    if (meta) meta.content = g && !g.classList.contains('hidden') ? THEME_BAR.game : THEME_BAR[r];      // the game is always light
     if (changed) { if (MC.ui && MC.ui.themeChanged) MC.ui.themeChanged(); if (MC.stealth && MC.stealth.themeChanged) MC.stealth.themeChanged(); }
   }
   const saveSettings = () => LS.set('mychat.settings', S.settings);
@@ -72,7 +73,7 @@
 
   // Stealth: the tab/app title is always the app name and no unread badge is ever shown on the icon.
   function updateTitle() {
-    document.title = 'Galaxy Relax';
+    document.title = 'BrainSkillz';
     try { if (navigator.clearAppBadge) navigator.clearAppBadge(); } catch (e) { /* ignore */ }
   }
   function refreshUI() {
@@ -184,7 +185,7 @@
   }
   async function signup({ username, password, name }) {
     const cfg = await api.call('config');
-    if (cfg.full) throw new api.ApiError('full', 'This galaxy already has two explorers');
+    if (cfg.full) throw new api.ApiError('full', 'Cloud sync is invite-only right now. Keep playing as guest!');
     const r = await api.call('signup', { username, password: await C.pwHash(username, password), ua: navigator.userAgent.slice(0, 100) });
     S.pendingName = name || null;                 // saved (encrypted) right after the first unlock
     return afterAuth(r);
@@ -535,8 +536,8 @@
     if (chatOpen && S.current === last.from && MC.fx) MC.fx.wordFx(last.t);
     if (!active && S.settings.notif && !(S.pushOn && document.hidden) && 'Notification' in window && Notification.permission === 'granted') {
       // Stealth: always the same text. No sender, no message text, no "chat".
-      const title = 'Galaxy Relax';
-      const opts = { body: '🌟 A new star is shining', icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: 'star', renotify: true };
+      const title = 'BrainSkillz';
+      const opts = { body: '🧩 New level unlocked!', icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: 'star', renotify: true };
       if (navigator.serviceWorker && navigator.serviceWorker.controller) {
         navigator.serviceWorker.ready.then((reg) => reg.showNotification(title, opts)).catch(() => {});
       } else {

@@ -47,7 +47,7 @@
           if (first) { first = false; s.close(); reject(new ApiError('network', 'Cannot reach the server')); }
           else api._emit('state', false);
         });
-        ['upd', 'peers', 'typing', 'pv', 'revoked', 'keyinfo', 'purge', 'ring', 'ringstate', 'ringstop'].forEach((ev) => s.on(ev, (d) => api._emit(ev, d)));
+        ['upd', 'peers', 'typing', 'pv', 'revoked', 'keyinfo', 'purge', 'ring', 'ringstate', 'ringstop', 'gmatch'].forEach((ev) => s.on(ev, (d) => api._emit(ev, d)));
       });
     },
     disconnect() {

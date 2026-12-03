@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Galaxy Relax</string>
-    <string name="title_activity_main">Galaxy Relax</string>
+    <string name="app_name">BrainSkillz</string>
+    <string name="title_activity_main">BrainSkillz</string>
     <string name="package_name">com.galaxyrelax.app</string>
     <string name="custom_url_scheme">com.galaxyrelax.app</string>
 </resources>

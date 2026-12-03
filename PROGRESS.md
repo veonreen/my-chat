@@ -1,3 +1,29 @@
+# PROGRESS (resume file) - BrainSkillz v7.1.0 (branch brainskillz-v71, from brainskillz-v7)
+
+Updated after every step. If the session breaks: read this, continue at "NEXT".
+Rules: NO live deploy / NO push to main without owner approval. design/ is gitignored (repo is PUBLIC); never put the redeem code in any file.
+
+## v7.1.0 task: rebuild BrainSkillz to look/play like "Skills - Logic Brain Games" (started 2026-12-03)
+- [x] Phase A reference: Play Store icon + 6 screenshots + YouTube videos -> design/skills-reference/ (frames in frames/<id>/, contact sheets in sheets/). Videos deleted after extraction.
+- [x] Phase B design/SKILLS-BIBLE.md
+- [x] Phase C build (UI replaced, engine/sync/stealth/alerts reused), side-by-side loop in design/compare/
+  - [x] engine.js (new level table), art.js, games/common.js + g1..g6 (29 mini-games), play.js, ui.js, versus.js, store.js, audio.js, game.css, index.html, sw.js (bs-v3), version 7.1.0, light native colours
+  - [x] boots in headless Chrome; bot cleared ALL 100 levels (PAR=1, batches), no page errors
+  - [x] side-by-side comparisons (design/compare/compare.cjs -> design/compare/*.jpg, 36 screens), differences fixed over 3 passes; font switched to Acme (exact match, docs/fonts/acme.ttf)
+  - [x] UI/redeem/privacy test tools/ui-test/bs7.cjs: 46/46 pass, no page errors
+- [x] Redeem fix (guest: inline sign-in then code checked; signed in: unchanged; input autocap/correct/spellcheck off, trim)
+- [x] Tests on final code: bot 100/100 (4 batches of 25, PAR=1); server suites 233/233; tools/ui-test/bs7.cjs 46/46 (redeem, privacy, alerts, 1v1, back button)
+- [x] Review artifact (private): https://claude.ai/artifact/FpVRLEpYRnftjw6x2X16Xw  (builder design/compare/artifact.cjs)
+- [x] Local preview: tools/preview.cmd -> http://localhost:8130 (127.0.0.1 only, throwaway data in %TEMP%/brainskillz-preview-data)
+- [x] APK release/BrainSkillz-7.1.0.apk (7100 / 7.1.0, same signer 0b5afc5e…). It loads the LIVE site, so the new UI appears only after the web deploy.
+- [x] Owner change request (2026-12-03): sign-up closed -> game-style box "Cloud sync is invite-only right now. Keep playing as guest!" (no error); server SIGNUP_ENABLED=false in server/docker-compose.yml (code default stays open for tests/preview). Tests: server/test/signup.js 10/10, all server suites 243/243, bs7.cjs 50/50. LIVE not changed yet (live 6.2.0 already reports full: 2/2 users, but the permanent switch arrives with the deploy; after deploy check SIGNUP_ENABLED inside the mychat container).
+- [ ] STOPPED for owner approval. Nothing deployed, nothing pushed, v7.1.0 work NOT yet committed.
+- LIVE TODAY (checked read-only 2026-12-03): Galaxy Relax 6.2.0 on BOTH web and VPS (rolled back 2026-12-02; /api/game/sync = 404). So 7.1.0 needs a SERVER deploy too (server/game.js, server.js, Dockerfile).
+- After "yes": (1) commit on brainskillz-v71 after secret scan (2) VPS backup, count users/messages, rebuild ONLY the mychat container, counts + n8n/Evolution/Traefik unchanged (3) web: a NEW commit on main whose tree = brainskillz-v71 tree (a plain merge will NOT work: main already contains v7.0.x and then the rollback commit; no force push) (4) read-only live checks, no test signups on live (5) then install the APK. Once 7100 is installed, going back to 6.2.0 needs uninstall or a 6.2.0 build with versionCode > 7100.
+- Inferred (not seen in footage): some game rules (pairs misses, months order, fruit, vibration, faces), level placement 22,25,27,29,30,32-34,36+, multiplayer look; L40 clock game not built.
+
+---
+
 # PROGRESS (resume file) - Galaxy Relax v6.2.0
 
 Updated after every step. If the session breaks: read this, continue at "NEXT".
@@ -38,10 +64,39 @@ Updated after every step. If the session breaks: read this, continue at "NEXT".
 ## Blockers
 - none
 
-## ROLLBACK to 6.2.0 (2026-12-02, owner's request)
-- BrainSkillz 7.0.0 / 7.0.1 is kept intact on branch `brainskillz-v7` (pushed; includes its PROGRESS/README). main = exactly the 6.2.0 tree (commit 661a9aa) + SW cache renamed `galaxy-v11` (old `bs-v2` / `galaxy-v10` caches are deleted by the SW activate step).
-- Server: 6.2.0 code rebuilt (mychat container only). The new game_* tables stay in the DB (unused, harmless).
-- `release/BrainSkillz-7.0.0.apk` still exists locally (ignored by git). Phones with it installed keep the new native icon/alert screen until reinstalled: `release/GalaxyRelax-6.2.0.apk` has a LOWER versionCode (6200 < 7000), so it needs uninstall first, or build 6.2.0 sources with versionCode 7001.
-- Rollback verified (2026-12-02): backup before = mychat-2026-12-02-1318; DB counts before/after = 2 users / 1152 messages; 4 game_* tables kept, unused. mychat container "Galaxy Relax v5.1" healthy, n8n/Evolution/Traefik untouched (uptime 6 weeks). Pages serves galaxy-v11 + Galaxy Relax title; game.css = 404.
-- Tests on the 6.2.0 tree: server suites e2e 47, react 15, rekey 30, chpw 17, push 9, session 8, retention 32, ring 46 all pass; privacy.cjs 30/30; ui5.cjs 45/45 (with 150 s waits: the stock 40 s waits time out on this slow PC because of the software-rendered 3D sky; run it with longer waits).
-- APK for rolling phones back: `release/GalaxyRelax-6.2.0-vc7001.apk` = 6.2.0 sources, versionCode 7001 (installs over BrainSkillz 7.0.0 without uninstall), label "Galaxy Relax", same keystore (signer 0b5afc5e...cea8). Only change vs 6.2.0: build.gradle versionCode 6200 -> 7001.
+## v7.0.0 BrainSkillz (new task, started 2026-12-02)
+- [x] Phase 1: research + game design doc + level plan -> `design/PHASE1-GDD.md` (local only, gitignored: repo is public).
+- [x] Phase 1 approved (D1 no login wall, D2 async same-seed 1v1, D3 Brains 5/1/2, D4 indigo #2B2D6E). Extra: sign-in must look like a normal game account.
+- [x] Phase 2 built: mockup artifact (local source `design/mockups/`, gitignored) with 11 mobile screens + 3 desktop, Light/Dark, 4 mascots (Pip, Kiko, Nimbo, Orbi), 6 tones: 3 code-made (`tools/make-romance.cjs`) + 3 CC0 recordings (Kistol: Forget Me Not, Snowfall; Aureolus_Omicron: music box cute tune; OpenGameArt, CC0).
+- [x] Owner decided (autonomous brief): REDESIGN (mockups too cluttered). Kiko only (simplified, on Home/Results/level-up/alert). Alert tone R1 "Forget Me Not", music R2 "Snowfall" (CC0, Kistol, OpenGameArt) -> `docs/audio/*.mp3`. Luxury design system (Paper/Ink/saffron, Fraunces + Inter Tight self-hosted `docs/fonts`). 1v1 async same-seed, Brains 5/1/2, sign-in optional, redeem code only when signed in.
+
+## v7.0.0 BUILD LOG (autonomous run, started 2026-12-02)
+Decisions (studio-lead calls, logged):
+- Game code = classic scripts under `docs/js/game/` (namespace `window.BS`), CSS `docs/css/game.css` scoped to `#game`. Chat CSS/JS untouched except texts + hooks.
+- Mistakes cost TIME (timer bar shortens), no visible lives (clutter budget: gameplay = puzzle + round dots + timer bar only).
+- Game progress lives in `localStorage bs.*` (survives chat logout). Server sync = new tables only, merge: stars/xp max, wallet (brains/streak/freezes) last-write-wins.
+- Kiko simplified: fox cub, cream tail tip (no bulb), flat shapes, no outlines.
+- Zone names: Sunrise, Meadow, Harbour, Forest, Dunes, Canyon, Glacier, Old Town, Night Sky, Summit (no "neon").
+- Rotation adapts to finished games only (`BS.engine.available()`).
+Steps: [x] 1 tokens/fonts/icons/Kiko/audio/shell/tabs/sign-in  [x] 2 engine/map/results/brains/daily/sync (server/game.js + test/game.js 29/29)  [x] 3 all 10 games written  [x] 4 1v1 (versus.js), settings, about  [~] 5 stealth+rename+alerts (web done; Android sources done, APK pending)  [ ] tests  [ ] deploy
+- Alerts: ring.js/sw.js now "⏰ Your daily challenge ends soon!", Play/Later, Kiko overlay, R1 tone (mp3, synth fallback). Message push "🧩 New level unlocked!". Android: RingActivity redrawn (Paper/Ink, Kiko PNG from tools/make-icons.cjs), tone res/raw/forget_me_not.mp3, channel challenge_v1, label BrainSkillz, versionCode 7000.
+- Tests: tools/ui-test/bs7.cjs = new UI test (game -> sign in -> redeem -> chat, privacy, alert, 1v1, bot level). Old ui5.cjs / privacy.cjs target the pre-v7 login/sky flow: LEGACY, kept for reference only.
+- [ ] Phase 4 test/deploy/APK `release/BrainSkillz-7.0.0.apk`.
+
+## v7.0.0 STATUS (end of autonomous run, 2026-12-02)
+- Committed locally: 70d5189 + 6f102ba (Dockerfile now copies game.js: without it the container would crash). NOT pushed, NOT deployed.
+- Passed: server suites (e2e 47, react 15, rekey 30, chpw 17, push 9, session 8, retention 32, ring 46, game 29), bs7 UI test 28/28, bot 100/100 levels (run before the last CSS class renames in memory.js/match.js).
+- NOT re-run on final code: full bot 1-100 (the OS killed it for low memory; not restarted). Deploy was held back for that reason.
+- APK built + signed with the same keystore: release/BrainSkillz-7.0.0.apk (versionCode 7000, signer sha256 0b5afc5e...cea8).
+- To finish: run `LEVELS=1-100 PAR=2 node tools/ui-test/bot.cjs` (needs TEST_NODE_MODULES), then backup (`sudo /docker/mychat/backup.sh`), tar server/ -> scp -> `docker compose build && up -d` (mychat only), then `git push`.
+
+## v7.0.0 DEPLOYED (2026-12-02)
+- [x] Bot 1-100 in 4 batches (PAR=1): 100/100. bs7 28/28 (test now waits for /health instead of a fixed sleep: it was flaky when the machine was busy). Server suites all pass. Secret scan clean.
+- [x] VPS backup mychat-2026-12-02-1133. Server rebuilt, mychat container only (healthy, FCM on, "BrainSkillz v7"); n8n/Evolution/Traefik untouched.
+- [x] Web pushed (commit 26286c7): Pages serves 7.0.0 / SW cache bs-v1.
+- [x] APK: release/BrainSkillz-7.0.0.apk (same keystore).
+- NEXT (owner): install APK on both phones, run the phone tests in README (redeem, hide/shake, alert, versus). Not built: Colour Shade "sort" mode, Comeback challenge.
+
+## v7.0.1 Redeem fix (2026-12-02)
+- Bug: the Redeem sheet fired a check after 900 ms on a half-typed code; on a phone (slow typing + slow Argon2) that check was still running when the user tapped Redeem, and the tap was silently dropped (busy flag). Fix: no check on half-typed text; auto-check only when the typed length equals the known code length; one check at a time with the latest request queued; trims a keyboard's trailing space (second try); waits up to 10 s for the connection; real <form> so the keyboard Done/Go key submits; button shows "Checking".
+- Tests: bs7.cjs now also covers slow typing with a pause, trailing space, Enter key (31/31, 3 runs). Web only: no server/APK change.

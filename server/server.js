@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Galaxy Relax (MyChat) v5 — realtime backend (Express + Socket.io + SQLite)
+ * BrainSkillz / MyChat v7 — realtime backend (Express + Socket.io + SQLite)
  * ------------------------------------------------------------
  * - Server SIRF ciphertext dekhta hai. Secret Key / AES key kabhi yahan nahi aati.
  * - Actions purane Apps Script backend jaise hi hain (send, edit, del, history ...),
@@ -24,6 +24,9 @@ const PORT = Number(process.env.PORT) || 3000;
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const ORIGINS = (process.env.ALLOWED_ORIGINS || 'https://veonreen.github.io').split(',').map((s) => s.trim()).filter(Boolean);
 const MAX_USERS = Number(process.env.MAX_USERS) || 2;
+// Production keeps SIGNUP_ENABLED=false (docker-compose.yml): no new accounts at all, existing ones sign in as before.
+const SIGNUP_ENABLED = !/^(false|0|no|off)$/i.test(String(process.env.SIGNUP_ENABLED || '').trim());
+const INVITE_ONLY = 'Cloud sync is invite-only right now. Keep playing as guest!';
 // v5: a login lasts until the next midnight in India (IST = UTC+5:30), then the person logs in again.
 const IST_MS = 5.5 * 3600000;
 const sessionEnd = (now) => Math.floor((now + IST_MS) / 86400000) * 86400000 + 86400000 - IST_MS;
@@ -190,7 +193,7 @@ app.use((req, res, next) => {
   if (req.method === 'OPTIONS') return res.sendStatus(204);
   next();
 });
-app.get('/', (req, res) => res.json({ ok: true, app: 'GalaxyRelax', v: 5, time: Date.now() }));
+app.get('/', (req, res) => res.json({ ok: true, app: 'BrainSkillz', v: 7, time: Date.now() }));
 app.get('/health', (req, res) => res.json({ ok: true, time: Date.now() }));
 
 // ---- rate limits (login/signup/config par sakht, baaki par dheela) ----
@@ -249,7 +252,7 @@ async function sendPush(toUid) {
   const subs = q.subsOf.all(toUid);
   if (!subs.length) return;
   // Stealth: no sender name, no message text, no "chat" word. The service worker also ignores anything else.
-  const payload = JSON.stringify({ t: 'star', title: 'Galaxy Relax', body: '🌟 A new star is shining' });
+  const payload = JSON.stringify({ t: 'star', title: 'BrainSkillz', body: '🧩 New level unlocked!' });
   await Promise.all(subs.map(async (s) => {
     try {
       await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 86400, urgency: 'high' });
@@ -315,15 +318,16 @@ function createSession(uid, ua) {
 const PUBLIC = {
   config() {
     const n = q.countUsers.get().c;
-    return { ok: true, hasKey: !!q.getMeta.get('kc'), full: n >= MAX_USERS, users: n, vapid: VAPID.publicKey };
+    return { ok: true, hasKey: !!q.getMeta.get('kc'), full: !SIGNUP_ENABLED || n >= MAX_USERS, users: n, vapid: VAPID.publicKey };
   },
   async signup(req) {
+    if (!SIGNUP_ENABLED) throw new E('full', INVITE_ONLY);
     const username = normUser(req.username), pw = String(req.password || '');
     if (!/^[a-z0-9_.]{3,20}$/.test(username)) throw new E('bad_username', 'Username 3-20 chars: a-z 0-9 _ .');
     if (!/^[a-f0-9]{64}$/.test(pw)) throw new E('bad_password', 'Invalid password format (please update the app)');
     const salt = rnd(24), hash = await scrypt(pw, salt);          // slow hash first, then the atomic check
     const tx = db.transaction(() => {
-      if (q.countUsers.get().c >= MAX_USERS) throw new E('full', 'This galaxy already has two explorers');
+      if (q.countUsers.get().c >= MAX_USERS) throw new E('full', INVITE_ONLY);
       if (q.userByName.get(username)) throw new E('exists', 'That username is already taken');
       const uid = 'u' + rnd(10), now = Date.now();
       q.insUser.run(uid, username, salt, hash, now, now, now);
@@ -627,6 +631,13 @@ function errOut(err) {
   return { ok: false, error: 'server', msg: 'Something went wrong on the server' };
 }
 
+// ====== v7: BrainSkillz game sync + 1v1 (new tables only; see game.js) ======
+const GAME = require('./game')({
+  app, db, authToken, E, limiter: limitApi, errOut, emitTo,
+  notify: (uid) => { sendPush(uid).catch(() => {}); fcmStar(uid).catch(() => {}); },
+  otherUser: (uid) => uidList().find((x) => x !== uid) || null,
+});
+
 // ---- HTTP: public actions + fallback + upload/file (bade payload) ----
 app.post('/api', (req, res, next) => {
   let body; try { body = JSON.parse(req.body); } catch (e) { return res.json({ ok: false, error: 'bad_request' }); }
@@ -729,8 +740,8 @@ if (require.main === module) {
   const every = Number(process.env.CLEANUP_EVERY_MS) || 3600 * 1000;
   setInterval(cleanup, every).unref();
   setTimeout(cleanup, Math.min(20000, every)).unref();       // also shortly after every start
-  server.listen(PORT, '0.0.0.0', () => console.log(`Galaxy Relax v5.1 listening on :${PORT}  data=${DATA_DIR}  origins=${ORIGINS.join(',')}`));
+  server.listen(PORT, '0.0.0.0', () => console.log(`BrainSkillz v7 listening on :${PORT}  data=${DATA_DIR}  origins=${ORIGINS.join(',')}`));
   const stop = () => { io.close(); server.close(); try { db.close(); } catch (e) { /* ignore */ } process.exit(0); };
   process.on('SIGTERM', stop); process.on('SIGINT', stop);
 }
-module.exports = { app, server, io, db, cleanup };
+module.exports = { app, server, io, db, cleanup, GAME };

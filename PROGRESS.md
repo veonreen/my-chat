@@ -4,14 +4,23 @@ Updated after every step. If the session breaks: read this, continue at "NEXT".
 Rules: release (backup -> deploy mychat only -> push web -> APK) is approved by the owner for 7.2.0 ONLY if all tests pass. Never touch n8n/Evolution/Traefik. Secret scan before commit. design/ is gitignored (repo is PUBLIC); never put the redeem code in any file.
 
 ## v7.2.0 task: 4 changes (started 2026-12-04)
-Note: until 7.2.0 is deployed the LIVE server still deletes messages older than 3 days.
+RELEASED 2026-12-04. The live server no longer deletes anything on a timer.
 - [x] 1) Back button: new docs/js/nav.js (Capacitor App backButton + browser popstate); chat -> instant hide + mid-game; sub-screens stack; Home: toast, second Back within 2 s exits. Android needs APK 7200 (@capacitor/app).
 - [x] 2) Controller button top-left in chat header; every hide path (button, back, shake, 3 s hold, app resume) -> BS.play.startMidway() "cover" session (saves nothing); mini-games have ahead() for part-way entry
 - [x] 3) All auto-delete removed (server job, 1 h device clear, header note, "Earlier messages are safe" pill); backups keep 14 days. No message cache on the device was added (memory only). "Delete for everyone" now checkpoints the WAL.
 - [x] 4) Login once per phone (sliding long-lived sessions, old midnight sessions upgraded at server start; Android Keystore via SecureStore.java; Settings > Account > Log out revokes on server, needs internet, wipes device + FCM address); redeem still needed every time
 - [x] Fixed two 7.1.0 bugs found on the way: ring.openSetup() called a missing function (Android "Challenge alerts" setup never opened); shake never started on new Chrome versions (DeviceMotionEvent.requestPermission exists there)
 - [x] Tests: server suites 232/232; tools/ui-test/bs7.cjs 123/123; tools/ui-test/midway.cjs 100/100 levels; Android sources compile
-- [ ] NEXT: bot 100 levels, upgrade rehearsal 7.1.0 -> 7.2.0, secret scan, commit, release (backup.sh FIRST on VPS), APK, report
+- [x] Final tests: server 232/232; bs7.cjs 123/123; midway 100/100; bot 100/100; upgrade rehearsal 7.1.0 -> 7.2.0 on the same data and browser profile 14/14
+- [x] Secret scan clean; commit c694fe9
+- [x] DEPLOYED 2026-12-04 ~08:19 UTC:
+  - VPS: new backup.sh installed first (KEEP_MIN 20040), backup mychat-2026-12-04-0818 (10 backups kept); rollback copies image mychat:rollback-710 + /home/mychat/mychat-src-710.tgz; shipped server.js + backup.sh; rebuilt the mychat container only. n8n/Evolution/Traefik: same container ids and start times.
+  - Data: users 2 -> 2, messages 794 -> 794, accounts and key material identical, logins 4 -> 4, integrity ok; SIGNUP_ENABLED=false.
+  - Sessions: the phone signed in with 7.1.0 that day is now long-lived. Three older browser sessions (end 23/24 Dec) become long-lived the next time they are used.
+  - Web: main = c694fe9, pushed without force. Live guest checks 14/14.
+  - APK release/BrainSkillz-7.2.0.apk (7200 / 7.2.0, same signer 0b5afc5e...; contains @capacitor/app and SecureStore).
+- [ ] NEXT (owner): phone tests from the final report (no real device was available: hardware Back, Keystore storage, shake, reboot, log out)
+- ROLLBACK WARNING: server 7.1.0 deletes everything older than 3 days about 20 s after it starts, and its backup.sh prunes backups older than 70 h. Do NOT roll the server or backup.sh back without taking a fresh backup and asking the owner. A web-only rollback = new commit on main with the tree of d3f07b2.
 - Note for later: "change unlock code" re-encrypts the whole history in one request (13 MB body limit); with messages now kept forever this will eventually be hit.
 
 ---

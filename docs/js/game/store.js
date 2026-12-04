@@ -48,15 +48,17 @@
   });
   let st = fresh(), listeners = [];
   try { const raw = localStorage.getItem(KEY); if (raw) st = Object.assign(fresh(), JSON.parse(raw)); st.settings = Object.assign(fresh().settings, st.settings); st.daily = Object.assign(fresh().daily, st.daily); st.intro = Object.assign({}, st.intro); st.streak = Object.assign(fresh().streak, st.streak); } catch (e) { /* new */ }
-  let saveT = 0;
-  function save() { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* full */ } }, 80); }
+  let saveT = 0, gone = false;                       // gone: logged out, nothing may be written back before the reload
+  function save() { clearTimeout(saveT); saveT = setTimeout(() => { if (gone) return; try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* full */ } }, 80); }
   const store = (BS.store = {
     get: () => st,
     /** mutate inside fn(st); wallet=true marks money/streak fields as just changed (last writer wins on sync) */
     set(fn, wallet) { fn(st); if (wallet) st.wallet_upd = Date.now(); save(); listeners.forEach((f) => { try { f(); } catch (e) { console.error(e); } }); sync.queue(); },
     on(f) { listeners.push(f); },
     reset() { st = fresh(); save(); listeners.forEach((f) => f()); },
-    flush() { clearTimeout(saveT); try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* ignore */ } },
+    flush() { clearTimeout(saveT); if (gone) return; try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* ignore */ } },
+    /** Log out: remove this device's copy of the progress. */
+    forget() { gone = true; clearTimeout(saveT); clearTimeout(sync.timer); st = fresh(); try { localStorage.removeItem(KEY); } catch (e) { /* ignore */ } },
   });
   /** highest level the player may open (next after the last cleared) */
   store.unlocked = () => { let m = 0; for (const k in st.stars) if (st.stars[k] > 0) m = Math.max(m, +k); return Math.min(E.MAX_LEVEL, m + 1); };

@@ -19,39 +19,43 @@
     clearTimeout(toastT); toastT = setTimeout(() => { t.classList.remove('on'); setTimeout(() => t.remove(), 300); }, ms || 2400);
   };
 
-  // ---------- the device back button ----------
-  U.arm = function () { try { if (!(history.state && history.state.bs)) history.pushState(Object.assign({}, history.state, { bs: 1 }), ''); } catch (e) { /* ignore */ } };
+  // ---------- one screen back (device / browser Back arrive through nav.js; Escape here) ----------
+  U.arm = function () { if (BS.nav) BS.nav.arm(); };
+  /** Close or leave the topmost thing. false = already on Home with nothing open. */
   U.back = function () {
     const tut = layer && layer.querySelector('.g-tut');
     if (tut) { tut.remove(); return true; }
+    const wait = layer && layer.querySelector('.g-wait');
+    if (wait) { wait.remove(); return true; }
     if (stack.length) { stack[stack.length - 1].close(); return true; }
     if (BS.play && BS.play.active()) return BS.play.back();
     if (BS.play && BS.play.backResults) { BS.play.backResults(); return true; }
     if (screen !== 'home') { U.show('home'); return true; }
     return false;
   };
-  window.addEventListener('popstate', () => {
-    const st = MC() && MC().stealth;
-    if (!ready || (st && st.state() === 'chat') || (history.state && history.state.bs)) return;
-    if (U.back()) U.arm();
-  });
   document.addEventListener('keydown', (e) => {
     const st = MC() && MC().stealth;
     if (e.key === 'Escape' && ready && !(st && st.state() === 'chat')) U.back();
   });
 
   // ---------- dialogs ----------
+  // They stack: a sub-screen opened from a dialog covers it, and closing it (or Back) shows the one before again.
+  const uncover = () => stack.forEach((x, i) => {
+    const under = i < stack.length - 1, was = x.el.classList.contains('under');
+    x.el.classList.toggle('under', under);
+    if (was && !under && x.onShow) x.onShow();
+  });
   U.dialog = function (o) {
     const body = h('div', { class: 'g-dlg-b' }, o.body || []);
     const box = h('div', { class: 'g-dlg', role: 'dialog', 'aria-modal': 'true', 'aria-label': o.title }, h('div', { class: 'g-dlg-h' + (o.kind ? ' ' + o.kind : '') }, o.title), body);
     const dim = h('div', { class: 'g-dim', 'data-dialog': o.kind || 'plain' }, box);
     const d = {
-      el: dim, body, closed: false,
-      close() { if (d.closed) return; d.closed = true; const i = stack.indexOf(d); if (i >= 0) stack.splice(i, 1); dim.classList.remove('on'); setTimeout(() => dim.remove(), 160); if (o.onClose) o.onClose(); },
+      el: dim, body, closed: false, onShow: o.onShow,
+      close() { if (d.closed) return; d.closed = true; const i = stack.indexOf(d); if (i >= 0) stack.splice(i, 1); uncover(); dim.classList.remove('on'); setTimeout(() => dim.remove(), 160); if (o.onClose) o.onClose(); },
     };
     dim.addEventListener('click', (e) => { if (e.target === dim && o.dismiss !== false) d.close(); });
     layer.append(dim); void dim.offsetWidth; dim.classList.add('on');
-    stack.push(d); U.arm();
+    stack.push(d); uncover(); U.arm();
     return d;
   };
   U.closeAll = () => { stack.slice().reverse().forEach((d) => d.close()); if (layer) layer.querySelectorAll('.g-tut, .g-wait').forEach((x) => x.remove()); };
@@ -110,6 +114,7 @@
     for (let n = 1; n <= E.MAX_LEVEL; n++) { if (!store.isOpen(n)) continue; last = n; if (!store.get().stars[n]) return n; }
     return last;
   }
+  U.continueLevel = () => nextLevel();
   function renderLevels() {
     if (!levelAt) levelAt = nextLevel();
     const st = store.get();
@@ -209,18 +214,27 @@
       store.set((s) => { s.settings[key] = !s.settings[key]; });
       const now = store.get().settings[key]; v.textContent = now ? on : off; if (after) after(now);
     }, act);
-    const d = U.dialog({ title: 'Settings', kind: 'deep', body: [
+    const who = () => (signedIn() ? playerName() : 'Guest · playing on this device');
+    const d = U.dialog({ title: 'Settings', kind: 'deep', onShow: () => { const v = d.body.querySelector('[data-act=account] small'); if (v) v.textContent = who(); }, body: [
       h('div', { class: 'g-rows' },
         toggle('Sound', 'sfx', 'On', 'Off', (v) => { if (v) A.sfx('good'); }, 'sound'),
         toggle('Music', 'music', 'On', 'Off', () => A.refresh(), 'music'),
         toggle('Vibration', 'haptics', 'On', 'Off', (v) => { if (v) A.haptic(30); }, 'vibration'),
         toggle('Color-blind', 'colorblind', 'Yes', 'No', (v) => root.classList.toggle('cb', v), 'colorblind'),
-        row('Challenge alerts', 'Get told when a challenge is waiting', () => { d.close(); challengeAlerts(); }, 'alerts'),
-        row('Test challenge alert', 'Sends one to your own devices', () => { d.close(); testAlert(); }, 'test-alert'),
-        row('Redeem code', 'Got a code? Enter it here', () => { d.close(); U.openRedeem(); }, 'redeem'),
-        signedIn() ? row('Sign out', 'Signed in as ' + ((S().me && S().me.username) || 'player'), () => { d.close(); signOut(); }, 'signout')
-          : row('Sign in', 'Guest · playing on this device', () => { d.close(); U.openSignIn(); }, 'signin')),
+        row('Challenge alerts', 'Get told when a challenge is waiting', () => challengeAlerts(), 'alerts'),
+        row('Test challenge alert', 'Sends one to your own devices', () => testAlert(), 'test-alert'),
+        row('Redeem code', 'Got a code? Enter it here', () => U.openRedeem(), 'redeem'),
+        row('Account', who(), () => U.openAccount(), 'account')),
     ] });
+  };
+
+  // ---------- account ----------
+  const playerName = () => (S().me && S().me.username) || 'player';
+  U.openAccount = function () {
+    const row = (a, b) => h('div', { class: 'g-row flat' }, h('b', { 'data-player': '' }, a), h('small', {}, b));
+    const d = U.dialog({ title: 'Account', kind: 'deep', body: signedIn()
+      ? [h('div', { class: 'g-rows' }, row(playerName(), 'Signed in on this device')), okBtn('Log out', () => logOut(), 'logout', 'g-dok wide'), okBtn('Close', () => d.close(), 'account-close')]
+      : [h('div', { class: 'g-rows' }, row('Guest', 'Playing on this device')), okBtn('Sign in', () => { d.close(); U.openSignIn(); }, 'signin', 'g-dok wide'), okBtn('Close', () => d.close(), 'account-close')] });
   };
 
   // ---------- brain shop / earning ----------
@@ -308,8 +322,14 @@
     if (!signedIn()) { U.openSignIn('Sign in to test alerts.'); return; }
     try { await MC().ring.ring(true); BS.toast('Test alert on its way.'); } catch (e) { BS.toast('Could not send the test.'); }
   }
-  function signOut() {
-    const d = U.dialog({ title: 'Sign out?', body: [h('p', { class: 'g-p' }, 'Your progress stays on this device. Alerts stop until you sign in again.'), h('div', { class: 'g-two' }, okBtn('Cancel', () => d.close(), 'so-no'), okBtn('Sign out', () => { d.close(); MC().core.logout(); }, 'so-yes'))] });
+  function logOut() {
+    let going = false;
+    const yes = okBtn('Log out', async () => {
+      if (going) return; going = true; yes.disabled = true; yes.textContent = 'Logging out';
+      if (await MC().core.logout()) return;                   // the page reloads
+      going = false; yes.disabled = false; yes.textContent = 'Log out'; BS.toast('No connection. Logging out needs the internet.', 3500);
+    }, 'so-yes');
+    const d = U.dialog({ title: 'Log out?', body: [h('p', { class: 'g-p' }, 'This removes your account and its progress from this device. Signing in again brings your saved progress back.'), h('div', { class: 'g-two' }, okBtn('Cancel', () => d.close(), 'so-no'), yes)] });
   }
 
   // ---------- sign in ----------
@@ -344,7 +364,7 @@
       try {
         const core = MC().core;
         if (mode === 'in') await core.login(un, pw); else await core.signup({ username: un, password: pw, name: nm });
-        d.close(); await U.afterSignIn(true);
+        U.closeAll(); await U.afterSignIn(true);
       } catch (e) {
         if (e && e.code === 'full') { if (!d.closed) inviteOnly(d); return; }
         err.textContent = friendly(e); go.disabled = false; go.textContent = mode === 'up' ? 'Create account' : 'Sign in'; BS.audio.sfx('bad');
@@ -383,8 +403,9 @@
     const waitReady = async () => { for (let i = 0; i < 48 && !(S().running); i++) await sleepMs(250); return !!S().running; };
     const attempt = async (v) => {
       if (!(await waitReady())) return 'offline';
-      let res = await MC().stealth.redeem(v);
-      if (res === 'wrong' && v !== v.trim() && v.trim()) res = await MC().stealth.redeem(v.trim());      // a keyboard may add a space
+      const wanted = () => !d.closed;                                  // Back / Cancel while checking: stay in the game
+      let res = await MC().stealth.redeem(v, wanted);
+      if (res === 'wrong' && v !== v.trim() && v.trim()) res = await MC().stealth.redeem(v.trim(), wanted);      // a keyboard may add a space
       return res;
     };
     let held = '';                                       // only while the sign-in step is open

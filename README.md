@@ -11,6 +11,14 @@ Messages, photos, files aur profile **aapke browser me hi encrypt** hote hain. S
 
 ---
 
+## 🆕 v7.2
+
+- **Back button (Android + browser):** ek screen peeche. Mini-game → level list → Home; Settings ke andar ki screen → Settings; khula popup pehle band. Home par pehli baar "Press back again to exit", 2 second me dobara = bahar. (Android me iske liye **naya APK 7.2.0** chahiye.)
+- **Chat se game me:** chat header me upar-left **game controller button**. Ye button, Back, shake, 3 second hold aur app chhodna: sab chat turant hata kar **chalte hue mini-game ke beech me** le jaate hain (aapka "Continue" level, round 2 ya 3, timer chalu). Ye round kuch bhi **save nahi karta**: na stars, na Brains, na streak, na 1v1.
+- **Koi auto-delete nahi:** na server par (3 din wala job hata diya), na phone se (1 ghante wala clear hata diya). Message tabhi hat'ta hai jab aap khud "delete for everyone" karo. Phone par koi message save nahi hota (sirf memory me, jab tak chat khuli ya app chalu).
+- **Ek baar login:** phone par ek baar sign in, phir hamesha signed in (Android me token Android Keystore se sealed). **Settings → Account** me naam aur **Log out** (server par session band, phone ka data aur alert address saaf; internet chahiye). **Redeem code har baar** chahiye, pehle jaisa.
+- **Backup:** aakhri **14 din** ke.
+
 ## 🧩 v7 me kya naya hai (BrainSkillz)
 
 - **Naya naam + icon:** BrainSkillz (Kiko fox). Android app ka naam bhi BrainSkillz. Package/keystore **wahi** hai, isliye purane app ke upar **update** ho jata hai.
@@ -25,7 +33,7 @@ Messages, photos, files aur profile **aapke browser me hi encrypt** hote hain. S
 - **Design:** Light/Dark, Fraunces + Inter Tight fonts (self-hosted), saffron accent, spring animations.
 
 ### Tests (v7)
-`node server/test/game.js` (sync + 1v1, 29 checks) aur baaki server suites; `tools/ui-test/bs7.cjs` (game -> sign-in -> redeem -> chat, privacy, alert, 1v1, level bot); `tools/ui-test/bot.cjs` (bot saare 100 levels khelta hai). Purane `ui5.cjs` / `privacy.cjs` pre-v7 flow ke liye the (legacy).
+`node server/test/game.js` (sync + 1v1, 29 checks) aur baaki server suites; `tools/ui-test/bs7.cjs` (redeem, privacy, Back, chat -> mid-game, ek-baar-login, logout, no auto-delete, alerts, 1v1); `tools/ui-test/midway.cjs` (saare 100 levels beech se); `tools/ui-test/bot.cjs` (bot saare 100 levels khelta hai). Purane `ui5.cjs` / `privacy.cjs` pre-v7 flow ke liye the (legacy).
 
 ### Abhi nahi bana (next steps)
 Colour Shade ka "sort" mode, Comeback challenge, Versus me live rematch, level-wise leaderboard.
@@ -38,7 +46,7 @@ Colour Shade ka "sort" mode, Comeback challenge, Versus me live rematch, level-w
 
 1. Dono users app kholo: https://veonreen.github.io/my-chat/ (Chrome me menu → **Add to Home screen** se install karo).
 2. **Log in** karo (username + password). Naya user ho to **Join** dabao (username, naam, password). **Ab koi Secret Key nahi hai.**
-   **v5:** login **din mein sirf 1 baar** hota hai. Raat **12 baje (midnight IST)** tak login chalta hai, uske baad dobara login. Baaki time app **seedha planet screen (aasmaan)** par khulta hai, bas code type karo.
+   **v7.2:** ek phone par **ek hi baar** login. Uske baad app seedha game par khulta hai; chat ke liye bas code (Settings → Redeem code).
 3. Aasmaan dikhega. Neeche **"Name your planet..."** box asal me unlock box hai. **Unlock code** wahan type karo, chat turant khul jayega (Send/Enter nahi dabana).
 4. Settings → **Notifications** on karo. App band hone par bhi "🌟 A new star is shining" aayega.
 
@@ -80,7 +88,7 @@ Colour Shade ka "sort" mode, Comeback challenge, Versus me live rematch, level-w
 - **Message alert** bhi ab Android app me FCM se aata hai: *"🌟 A new star is shining"* (koi naam/text nahi).
 
 ### v5.1 me naya
-- Auto-clear ab **1 ghanta** (pehle 30 min). Messages, reactions aur files **3 din baad permanent delete**. Backup sirf **3 din** ke. Chat me upar ek chhoti line batati hai ki messages 3 din baad gayab ho jate hain.
+- (Us version ke auto-clear / 3-din delete rules v7.2 me hata diye gaye.)
 
 ### v5 me naya
 - **Aasmaan (approved animation):** 4 asli planets (chhalle wala gas giant, samundar wala planet + chaand, craters wala patthar, barfeela chhota planet), door ke dhundhle planets, taare, shooting stars. **60 fps target**: phone slow ho to resolution aur effects **apne aap** halke ho jate hain, jagah milte hi wapas badh jate hain. **Phone tilt karo** to aasmaan halka sa ghoomta hai (parallax).
@@ -88,8 +96,7 @@ Colour Shade ka "sort" mode, Comeback challenge, Versus me live rematch, level-w
 - **Composer upar:** message box thoda upar uthaya, neeche ki patli line aur typing ke time ki outline hata di.
 - **Jump to latest:** purane messages padhte waqt neeche ek chhota ⬇ button aata hai, dabate hi latest par chala jata hai.
 - **Right panel (desktop):** photos na hon to "No shared photos yet".
-- **1 ghante ka auto-clear (sirf device se):** jo message **seen** ho chuka hai, wo seen hone ke **1 ghante baad** is phone ki screen aur memory se hat jata hai. Unseen message is rule se nahi hatta. **Server par safe rehta hai**, code dobara type karte hi wapas aa jata hai (naye 1 ghante ke saath).
-- **3 din baad hamesha ke liye delete (v5.1):** har message, reaction, photo aur file bhejne ke **3 din baad** server ke database, VPS ki files aur dono phones se **permanent** hat jati hai (seen ho ya na ho). Server par har ghante ek cleanup job chalti hai: pehle data zero se overwrite hota hai (`secure_delete`), phir `VACUUM` se database file nayi banti hai, taaki purane message ka koi nishan na bache. Chat ke upar likha rehta hai: *Messages disappear 3 days after sending*. **Dhyan:** delete hone ke baad wapas nahi aata.
+- (v7.2 me **auto-clear aur 3 din wala delete hata diya**: upar "v7.2" dekho.)
 
 ### Mazedaar chat
 - Naya message **pop/bounce** ke saath, bhejte waqt **whoosh** sound.
@@ -119,9 +126,9 @@ Colour Shade ka "sort" mode, Comeback challenge, Versus me live rematch, level-w
 - Dusre phone ko turant pata chal jata hai, wo **lock ho jata hai** aur naya code poochta hai (wo code aap dono ko khud ek doosre ko batana hai).
 
 **App Lock**
-- **v5: Din ka login.** Session **raat 12 baje (IST) tak** chalta hai. Token device par rehta hai, par ek **non-extractable key** se seal hokar (koi use nikaal ke copy nahi kar sakta). Isliye din me app seedha aasmaan par khulta hai. **Unlock code / encryption key ab bhi sirf memory me** rehti hai, kabhi save nahi hoti.
+- **v7.2: ek baar login.** Session Log out tak chalta hai (server use revoke kar sakta hai; password badalne par dusre devices band). Token phone par sealed rehta hai (Android Keystore; browser me non-extractable key). **Unlock code / encryption key ab bhi sirf memory me**, kabhi save nahi hoti.
 - App background me jaye / screen off ho => chat turant chhup jata hai (aasmaan), key memory se hat jati hai. Wapas aane par bas code type karo, login nahi.
-- **Logout** (ya midnight ke baad) par sab local data, saved session aur push subscription hat jati hai.
+- **Log out** par sab local data, saved session, push subscription aur alert address hat jaate hain, aur server par session band ho jata hai.
 - Server **har request par session dobara check** karta hai (socket par bhi). Password badalne par dusre devices ke session turant band.
 - **Signup permanently band** (v7.1): `server/docker-compose.yml` me `SIGNUP_ENABLED=false`. Naya account koi nahi bana sakta; app me error ki jagah game jaisa message aata hai: "Cloud sync is invite-only right now. Keep playing as guest!". Purane accounts ka login pehle jaisa. (Bilkul naye server install par, apne 2 account banane ke liye thodi der `true` karo, phir `false`.) `MAX_USERS = 2` limit bhi lagi hui hai.
 
@@ -129,7 +136,7 @@ Colour Shade ka "sort" mode, Comeback challenge, Versus me live rematch, level-w
 - **UFW firewall:** ports 22, 80, 443. **SSH:** sirf key, root/password login band. **Fail2ban**, **automatic security updates**.
 - **Node app non-root**, **Docker**: read-only filesystem, capabilities band, memory limit 512 MB, koi port internet par expose nahi (sirf Traefik se HTTPS).
 - **Rate limit:** login (20 / 10 min / IP), signup (8 / ghanta / IP), username lockout (8 galat => 10 min). CORS sirf `https://veonreen.github.io`.
-- **Daily encrypted backup:** roz 03:00 IST, `age` (public-key) se encrypt, sirf **aakhri 3 din** ke backup rakhe jate hain (pehle 14 din the). Ek message server se 3 din baad hat'ta hai, aur backup 3 din tak rehta hai, isliye sabse bura case: kisi message ka nishan sirf backup me lagbhag **6 din** tak reh sakta hai (wo bhi encrypted, key sirf aapke PC par). **Private key sirf owner ke PC par** (`C:\Users\<aap>\mychat-backup-private-key.txt`).
+- **Daily encrypted backup:** roz 03:00 IST, `age` (public-key) se encrypt, **aakhri 14 din** ke backup rakhe jate hain. "Delete for everyone" kiya message purane backups me 14 din tak (encrypted) reh sakta hai. **Private key sirf owner ke PC par** (`C:\Users\<aap>\mychat-backup-private-key.txt`).
 - **v4 fresh start ke purane backups** (jo purane messages rakhte hain) naye system ke test hone ke **7 din baad apne aap delete** ho jate hain (`/etc/cron.d/mychat-purge-prev4`).
 
 ---
@@ -138,7 +145,7 @@ Colour Shade ka "sort" mode, Comeback challenge, Versus me live rematch, level-w
 
 | Feature | Kaise kaam karta hai |
 |---|---|
-| Login / Join | Username + password. Password browser me PBKDF2 se stretch, server par **scrypt** hash. Session agli midnight (IST) tak. Max **2 users**. |
+| Login / Join | Username + password. Password browser me PBKDF2 se stretch, server par **scrypt** hash. Session Log out tak. Max **2 users**. |
 | Realtime | WebSocket (Socket.io): message / tick / typing / online turant. Net toote to reconnect + catch-up. |
 | Ticks | ✓ sent, ✓✓ delivered, ✓✓ (rang) dekha |
 | Header | Naam normal case me, "online" ya "last seen today at 7:34 am" |
@@ -227,12 +234,18 @@ node test/react.js   # 15: reactions, purani DB ka migration, push text
 node test/rekey.js   # 30: key material, dump/rekey (atomic), stale, fresh-start tool
 node test/chpw.js    # 17: password change, session revocation, lockout
 node test/push.js    # 9: Web Push
-node test/session.js # 8: v5 login midnight IST par khatam
+node test/session.js    # 15: ek-baar-login, restart, logout/revoke
+node test/retention.js  # 14: kuch bhi auto-delete nahi, backup 14
+node test/ring.js       # 46: challenge alert
+node test/game.js       # 29: sync + 1v1
+node test/signup.js     # 10: signup band
 ```
 
-**UI test (headless Chrome, 2 phones, local server; live ko nahi chhuta):** `tools/ui-test/ui5.cjs` (27 checks: sky, unlock, 30-min clear, jump button, 3-sec hold + ring, tilt, themes, desktop). Chalane ke liye `puppeteer-core` chahiye:
+**UI test (headless Chrome, local server; live ko nahi chhuta).** `puppeteer-core` chahiye:
 ```bash
-TEST_NODE_MODULES=<puppeteer-core wala folder> node tools/ui-test/ui5.cjs
+TEST_NODE_MODULES=<puppeteer-core wala folder> node tools/ui-test/bs7.cjs
+TEST_NODE_MODULES=<...> node tools/ui-test/midway.cjs
+TEST_NODE_MODULES=<...> LEVELS=1-25 PAR=1 node tools/ui-test/bot.cjs
 ```
 
 ---
@@ -245,7 +258,7 @@ TEST_NODE_MODULES=<puppeteer-core wala folder> node tools/ui-test/ui5.cjs
 - **Notification:** category *Alarm*, channel ka naam **"Sky events"**. Kahin "call" shabd nahi.
 - **Buttons:** **Watch** (phone unlock + app khulta hai, phir bhi aapka **unlock code** maangta hai) aur **Dismiss** (alert band).
 - **Bhejne wale ko status:** *Sent → Seen → Watching / Dismissed / Missed*.
-- **Limits (abuse guard):** ek insaan **30 second me 1 hi alert** bhej sakta hai (server par check), aur ghante me max 20. Alert ka data (kaun, kab) **3 din baad** delete ho jata hai.
+- **Limits (abuse guard):** ek insaan **30 second me 1 hi alert** bhej sakta hai (server par check), aur ghante me max 20. Alert ka data (kaun, kab) server par rehta hai (v7.2: koi auto-delete nahi).
 - **Windows / browser:** tab khula ho to wahi meteor screen + loop wali chime. Tab band ho to notification aata hai jo Watch/Dismiss tak rukta hai (Chrome/Edge chalu hona chahiye; Windows ki limit).
 
 ### Privacy fix (v6.2): app kholne par chat ek second ke liye dikhna band
@@ -286,7 +299,7 @@ Settings → **Sky event alerts** (pehli baar apne aap bhi khulta hai):
 ### Developer notes (Android)
 - Code `native/` me hai (Capacitor 8). Build ke liye **JDK 21** + Android SDK chahiye. Release APK **apni keystore** se sign hota hai, jo **repo ke bahar** rehti hai. **Keystore ka backup rakho: kho gayi to APK update nahi hoga.**
 - Firebase ki `google-services.json` (app ke liye) aur **service account file** (sirf VPS ke liye, read-only mount) repo me **kabhi nahi** jati; dono `.gitignore` me hain.
-- Server me FCM ka sender `server/fcm.js` hai (koi extra library nahi). Test: `node test/ring.js` (Google ka mock use karta hai). UI tests: `tools/ui-test/ui5.cjs` aur `tools/ui-test/privacy.cjs` (puppeteer-core + Chrome chahiye).
+- Server me FCM ka sender `server/fcm.js` hai (koi extra library nahi). Test: `node test/ring.js` (Google ka mock use karta hai). UI test: `tools/ui-test/bs7.cjs` (puppeteer-core + Chrome chahiye).
 - Chime dobara banani ho: `node tools/make-chime.cjs out.wav` (file `native/android/app/src/main/res/raw/sky_chime.wav`).
 - Foreground service type: `mediaPlayback` (call type nahi). Notification: `CATEGORY_ALARM` + full-screen intent.
 

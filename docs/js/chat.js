@@ -29,7 +29,7 @@
   // ================= Init =================
   function cacheEls() {
     const ids = ['sidebar', 'main', 'btn-me', 'btn-theme', 'btn-starred', 'btn-menu', 'notif-banner', 'nb-on', 'nb-x', 'nb-ic',
-      'sb-search', 'sb-search-clear', 'sb-search-ic', 'chat-list', 'sb-lock', 'empty-state', 'empty-lock', 'chat', 'btn-back', 'ch-info',
+      'sb-search', 'sb-search-clear', 'sb-search-ic', 'chat-list', 'sb-lock', 'empty-state', 'empty-lock', 'chat', 'btn-game', 'btn-back', 'ch-info',
       'ch-avatar', 'ch-name', 'ch-status', 'btn-ring', 'ring-status', 'btn-search', 'btn-chmenu', 'msg-search', 'ms-close', 'ms-ic', 'ms-input', 'ms-count', 'ms-up', 'ms-down',
       'msgs-wrap', 'msgs', 'scroll-down', 'sd-ic', 'sd-count', 'drop-hint', 'reply-bar', 'composer', 'comp-row', 'btn-emoji', 'btn-attach',
       'input', 'btn-send', 's-mic', 's-send', 'rec-row', 'rec-cancel', 'rec-time', 'rec-send', 'emoji-panel', 'conn-banner', 'rail-chat', 'rail-sky', 'rail-theme', 'rail-star', 'rail-settings', 'rail-me', 'rail-logo-ic', 'person'];
@@ -45,7 +45,11 @@
     set(el.msUp, 'up'); set(el.msDown, 'down'); set(el.sdIc, 'down'); set(el.btnEmoji, 'emoji'); set(el.btnAttach, 'attach');
     set(el.sMic, 'mic'); set(el.sSend, 'send'); set(el.recCancel, 'trash'); set(el.recSend, 'send');
     const rail = (node, name) => { const i = node && node.querySelector('.ri'); if (i) i.innerHTML = u.ic(name); };
-    set(el.railLogoIc, 'orbit'); rail(el.railChat, 'emoji'); rail(el.railSky, 'moonStar'); rail(el.railStar, 'star'); rail(el.railSettings, 'settings');
+    set(el.railLogoIc, 'orbit'); rail(el.railChat, 'emoji'); rail(el.railStar, 'star'); rail(el.railSettings, 'settings');
+    // the way back to the game: the game's own controller icon
+    const pad = (size) => (window.BS && window.BS.art ? window.BS.art.glyph('pad', size) : '');
+    if (el.btnGame) el.btnGame.innerHTML = '<i>' + pad(24) + '</i>';
+    const ri = el.railSky && el.railSky.querySelector('.ri'); if (ri) ri.innerHTML = pad(22);
   }
 
   ui.themeChanged = function () {
@@ -82,21 +86,6 @@
   };
 
   /** Remove the private area from the page. Everything readable is wiped first, then the whole area is detached. */
-  let safeNode = null;
-  function safeEl() {
-    if (!safeNode) safeNode = h('div', { class: 'safe-pill' }, h('span', { html: u.ic('lock') }), 'Earlier messages are safe on the server');
-    return safeNode;
-  }
-  /** Rows of messages that are about to be cleared from this phone fade away first. */
-  ui.vanish = function (ids) {
-    return new Promise((res) => {
-      let any = false;
-      if (ui.ready) ids.forEach((id) => { const n = nodes.get(id); if (n) { n.row.classList.add('vanish'); any = true; } });
-      setTimeout(res, any ? 440 : 0);
-    });
-  };
-  ui.forget = function (id) { nodes.delete(id); };
-
   ui.sleep = function () {
     if (!ui.built || !ui.ready) return;
     ui.ready = false;
@@ -287,7 +276,6 @@
     closeMsgSearch(true);
     el.emptyState.classList.add('hidden'); el.chat.classList.remove('hidden');
     document.body.classList.add('chat-open');
-    if (isMobile() && !(history.state && history.state.chat)) history.pushState({ chat: 1 }, '');
     fillHeader();
     if (MC.ring) MC.ring.offerSetupOnce();
     if (changed) {
@@ -301,17 +289,15 @@
     core.pollNow();
     if (!isMobile()) el.input.focus();
   };
-  ui.closeChat = function (fromPop) {
+  ui.closeChat = function () {
     if (!ui.ready || !S.current) return;
     S.drafts[S.current] = el.input.value;
     S.current = null; S.replyTo = null; S.editing = null;
     document.body.classList.remove('chat-open');
     el.chat.classList.add('hidden'); el.emptyState.classList.remove('hidden');
     el.emojiPanel.parentElement.classList.remove('emoji-open');
-    if (!fromPop && history.state && history.state.chat) history.back();
     sbSig = ''; ui.renderSidebar();
   };
-  window.addEventListener('popstate', () => { if (ui.ready && S.current && isMobile()) ui.closeChat(true); });
 
   // ================= Messages rendering =================
   const isNearBottom = () => { const w = el.msgsWrap; return w.scrollHeight - w.scrollTop - w.clientHeight < 150; };
@@ -338,12 +324,9 @@
     const stick = forceStick || isNearBottom();
     forceStick = false;
     const desired = [];
-    if (S.hidden && S.hidden[S.current]) desired.push(safeEl());
     if (S.more[S.current] && arr.length) desired.push(olderEl());
     let prev = null;
-    const stamp = core.isActive() && MC.stealth.isChat() ? Date.now() : 0;      // first time on screen: the 30 minutes start
     for (const m of arr) {
-      if (stamp && !m._shown) m._shown = stamp;
       const dk = u.dayKey(m.ts);
       const newDay = !prev || u.dayKey(prev.ts) !== dk;
       if (newDay) {
@@ -875,6 +858,7 @@
     return { close, sheet };
   }
 
+  async function logOut() { if (!(await core.logout())) u.toast('No connection. Logging out needs the internet.'); }
   function confirmBox({ title, text, ok, danger }) {
     return new Promise((res) => {
       let result = false;
@@ -1054,14 +1038,14 @@
       sw('Shake to hide', 'Shake the phone to jump back to the game', () => S.settings.shake !== false, async (on) => { S.settings.shake = on; core.saveSettings(); if (on) { const r = await MC.stealth.askMotion(); if (r === 'denied') u.toast('Motion access was declined'); } }),
       btn('key', 'Change secret code', 'The code you type in the “Name your planet” box. It is also the encryption key.', () => openChangeCode()),
       h('div', { class: 'set-sec' }, 'Security'),
-      h('div', { class: 'muted small pad' }, 'You log in once a day: the login lasts until midnight. The chat hides itself whenever you leave the app, and the unlock code is asked again every time. It is never stored on this device.'),
-      h('div', { class: 'muted small pad' }, 'Messages that have been seen disappear from this phone 1 hour later. They stay safe on the server and come back when you type the unlock code. Every message, reaction and photo is deleted for good 3 days after it was sent, from the server and from both phones.'),
+      h('div', { class: 'muted small pad' }, 'You stay signed in on this phone until you log out. The chat hides itself whenever you leave the app, and the unlock code is asked again every time. It is never stored on this device.'),
+      h('div', { class: 'muted small pad' }, 'Messages, reactions and files are kept until somebody deletes them.'),
       btn('lock', 'Lock now', 'Forgets the unlock code. Alerts keep working', () => core.lockNow()),
       btn('edit', 'Change password', 'Your login password only. The unlock code stays the same.', () => openChangePassword()),
     ];
     if (ui.installEvt) rows.push(btn('download', 'Install BrainSkillz', 'Add it to your home screen', async () => { ui.installEvt.prompt(); ui.installEvt = null; }));
     else if (/iphone|ipad/i.test(navigator.userAgent) && !window.navigator.standalone) rows.push(h('div', { class: 'muted small pad' }, 'iPhone: in Safari tap Share, then “Add to Home Screen”, to install the app.'));
-    rows.push(btn('logout', 'Log out', null, () => confirmBox({ title: 'Log out?', text: 'This removes alerts and all other data from this device. You will log in and type your unlock code again next time.', ok: 'Log out', danger: true }).then((y) => { if (y) core.logout(); }), true));
+    rows.push(btn('logout', 'Log out', null, () => confirmBox({ title: 'Log out?', text: 'This removes alerts and all other data from this device. You will sign in and type your unlock code again next time.', ok: 'Log out', danger: true }).then((y) => { if (y) logOut(); }), true));
     rows.push(h('div', { class: 'muted small pad' }, 'BrainSkillz v' + (window.MYCHAT_VERSION || '?')));
     openModal({ title: 'Settings', cls: 'tall', body: [h('div', { class: 'set-list' }, rows)] });
   }
@@ -1072,7 +1056,8 @@
     el.btnMe.addEventListener('click', openProfile);
     el.btnTheme.addEventListener('click', quickTheme);
     el.railTheme.addEventListener('click', quickTheme);
-    el.railSky.addEventListener('click', () => MC.stealth.hide('panic'));
+    el.railSky.addEventListener('click', () => MC.stealth.hide('game'));
+    el.btnGame.addEventListener('click', () => MC.stealth.hide('game'));
     el.railStar.addEventListener('click', openStarred);
     el.railSettings.addEventListener('click', openSettings);
     el.railMe.addEventListener('click', openProfile);
@@ -1086,7 +1071,7 @@
         { icon: 'settings', label: 'Settings', fn: openSettings },
         { icon: 'moonStar', label: 'Back to the game', fn: () => MC.stealth.hide('panic') },
         { icon: 'lock', label: 'Lock', fn: () => core.lockNow() },
-        { icon: 'logout', label: 'Log out', danger: true, fn: () => confirmBox({ title: 'Log out?', text: 'This removes alerts and all other data from this device.', ok: 'Log out', danger: true }).then((y) => { if (y) core.logout(); }) },
+        { icon: 'logout', label: 'Log out', danger: true, fn: () => confirmBox({ title: 'Log out?', text: 'This removes alerts and all other data from this device.', ok: 'Log out', danger: true }).then((y) => { if (y) logOut(); }) },
       ], { x: r.right, y: r.bottom + 4, right: true });
     });
     el.nbOn.addEventListener('click', async () => { await core.askNotif(); maybeNotifBanner(); });
@@ -1094,7 +1079,7 @@
     el.sbSearch.addEventListener('input', () => { sbSig = ''; ui.renderSidebar(); });
     el.sbSearchClear.addEventListener('click', () => { el.sbSearch.value = ''; sbSig = ''; ui.renderSidebar(); });
 
-    el.btnBack.addEventListener('click', () => { if (history.state && history.state.chat) history.back(); else ui.closeChat(); });
+    el.btnBack.addEventListener('click', () => ui.closeChat());
     el.chInfo.addEventListener('click', openContact);
     el.btnRing.addEventListener('click', () => { MC.ring.ring().catch(() => {}); });
     el.btnSearch.addEventListener('click', () => { if (el.msgSearch.classList.contains('hidden')) openMsgSearch(); else closeMsgSearch(); });

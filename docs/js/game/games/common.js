@@ -1,5 +1,7 @@
 /* BrainSkillz: helpers shared by the mini-games.
- * A mini-game is BS.games[id] = { plan(rng, d, round, rounds, variant) -> spec { say, hint?, limit (s), bg? }, mount(ctx) -> { destroy(), bot(opts), freeze() }, manualStart? } */
+ * A mini-game is BS.games[id] = { plan(rng, d, round, rounds, variant) -> spec { say, hint?, limit (s), bg? }, mount(ctx) -> { destroy(), bot(opts), freeze(), ahead?(share) }, manualStart? }
+ * ahead(share): right after mount, put the round part-way (share 0..1 of the steps done; a watch-first game jumps to its answer step).
+ * Used when the game is dropped into mid-round (play.js startMidway). It must never finish the round. */
 (function () {
   const BS = (window.BS = window.BS || {});
   BS.games = BS.games || {};
@@ -47,9 +49,11 @@
     parent.append(el);
     return { el, cells, cols, rows };
   };
+  /** How many of n steps are already done when a round is entered part-way: at least 1, never all of them. */
+  gx.part = (n, share) => gx.clamp(Math.round(n * share), 1, Math.max(1, n - 2));
   /** Diagonal wave: cells pop in one after another. */
   gx.wave = function (ctx, grid) {
-    if (ctx.preview || BS.autoBot || BS.reduced()) return;
+    if (ctx.preview || ctx.mid || BS.autoBot || BS.reduced()) return;
     grid.cells.forEach((c, i) => c.animate([{ transform: 'scale(0)' }, { transform: 'scale(1.08)', offset: 0.75 }, { transform: 'scale(1)' }], { duration: 260, delay: ((i % grid.cols) + Math.floor(i / grid.cols)) * 28, easing: 'ease-out', fill: 'backwards' }));
   };
   /** Numeric pad 1-9, clear, 0, OK. */
@@ -83,7 +87,7 @@
     gx.tap(bag, ok, () => onOk(v));
     const el = h('div', { class: 'g-stepper' }, minus, out, plus, h('span', { class: 'grow' }), ok);
     parent.append(el);
-    return { el, ok, async answer(n) { set(0); for (let i = 0; i < n; i++) { gx.fire(plus); } await gx.wait(10); gx.fire(ok); } };
+    return { el, ok, set, async answer(n) { set(0); for (let i = 0; i < n; i++) { gx.fire(plus); } await gx.wait(10); gx.fire(ok); } };
   };
   /** Orange answer buttons (2 columns). items: [{ label, value }] */
   gx.choices = function (bag, parent, items, onPick, cls) {

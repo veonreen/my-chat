@@ -18,7 +18,6 @@
     since: 0, pv: '', peers: {}, more: {}, running: false, vapid: '', pushOn: false,
     settings: Object.assign({ theme: 'light', sound: true, notif: true, effects: true, shake: true }, LS.get('mychat.settings', {})),
     replyTo: null, editing: null, drafts: {}, searchQ: '', typingAt: 0,
-    exp: 0, cleared: new Set(), dirty: false, hidden: {},
   });
 
   const EDIT_WINDOW = 15 * 60 * 1000;
@@ -128,7 +127,6 @@
   async function mergeMsgs(list, live) {
     const added = [], reacted = [];
     await Promise.all(list.map(async (sm) => {
-      if (S.cleared.has(sm.id)) return;               // cleared from this device (still safe on the server)
       let m = S.byId.get(sm.id);
       const isNew = !m;
       if (!m) { m = {}; S.byId.set(sm.id, m); }
@@ -158,25 +156,17 @@
   }
 
   // ================= Login + unlock =================
-  // - The login lasts until midnight (IST). The session token is kept on this device, sealed with a non-extractable key
-  //   (see crypto.js), so the rest of the day the app opens straight onto the sky.
-  // - There is NO stored key at all. The unlock code typed in the night sky is stretched with Argon2id into the AES key,
-  //   and that key lives only in memory (S.key). Lock, reload and logout forget it.
-  let dayTimer = 0;
-  function dayEndTimer() {
-    clearTimeout(dayTimer);
-    if (!S.exp) return;
-    const ms = S.exp - Date.now();
-    if (ms <= 0) return forceLogout('A new day has started. Please log in again.');
-    dayTimer = setTimeout(dayEndTimer, Math.min(ms + 500, 2147000000));
-  }
-
+  // - One sign-in per phone. The session token stays on this device (Android: sealed by the Android Keystore; web: sealed with a
+  //   non-extractable key, see crypto.js) until Log out or until the server revokes it.
+  // - There is NO stored key at all. The code typed in "Redeem code" is stretched with Argon2id into the AES key, and that key lives
+  //   only in memory (S.key). Lock, reload and logout forget it.
   function afterAuth(r) {
     api.token = r.token;
-    S.uid = r.uid; S.ksalt = r.ksalt || ''; S.kc = r.kc || ''; S.kver = r.kver || 0; S.exp = r.exp || 0;
+    S.uid = r.uid; S.ksalt = r.ksalt || ''; S.kc = r.kc || ''; S.kver = r.kver || 0;
     S.me = { uid: r.uid, username: r.me.username, name: r.me.username, about: '', photo: '' };
     S.key = null; S.verifier = null;
-    if (r.exp) C.saveSession({ token: r.token, exp: r.exp, uid: r.uid, username: r.me.username });
+    C.saveSession({ token: r.token, uid: r.uid, username: r.me.username });
+    try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) { /* ignore */ }
     return 'ok';
   }
   async function login(username, password) {
@@ -222,47 +212,61 @@
   }
   const verifyCode = async (code) => (S.key && S.verifier ? C.checkVerifier(S.verifier, code) : (await tryUnlock(code)) === 'ok');
 
-  /** Start of every page load: is there a login for today on this device? -> 'ok' | 'expired' | 'none' */
+  /** Start of every page load: is this device signed in? -> 'ok' | 'none' */
   async function restore() {
     if (api.token && S.uid) return 'ok';                 // "Try again" after a network error
     const rec = await C.loadSession();
     if (!rec || !rec.token) return 'none';
-    if (!rec.exp || rec.exp <= Date.now() + 1000) { await C.clearSession(); return 'expired'; }
-    api.token = rec.token; S.uid = rec.uid; S.exp = rec.exp;
+    api.token = rec.token; S.uid = rec.uid;
     S.me = { uid: rec.uid, username: rec.username, name: rec.username, about: '', photo: '' };
     S.key = null; S.verifier = null;
     return 'ok';
   }
 
   const flash = (msg) => { try { if (msg) sessionStorage.setItem('mychat.flash', msg); } catch (e) { /* ignore */ } };
+  const within = (ms, p) => Promise.race([Promise.resolve(p).catch(() => {}), new Promise((r) => setTimeout(r, ms))]);     // never hang on the way out
   let locking = false;
-  /** Lock: forget the key and everything decrypted (a reload empties the memory). The day login stays, so the app comes back
-   *  on the sky and asks for the unlock code again. */
+  /** Lock: forget the key and everything decrypted (a reload empties the memory). The sign-in stays, so the app comes back on
+   *  the game and asks for the code again. */
   function lock(msg) {
     if (locking) return; locking = true;
-    S.running = false; clearTimeout(dayTimer);
+    S.running = false;
     api.disconnect(); api.token = null; S.key = null; S.verifier = null;
     flash(msg);
     location.reload();
   }
   const lockNow = () => lock('');
-  /** The login itself is over (new day, password changed elsewhere, server says no): forget it and ask for the login again. */
-  function forceLogout(msg) {
+  /** The server ended this sign-in (revoked, password changed elsewhere): forget it and stop this phone's alerts. */
+  async function forceLogout(msg) {
     if (locking) return; locking = true;
-    S.running = false; clearTimeout(dayTimer);
-    C.clearSession().finally(() => { api.disconnect(); api.token = null; S.key = null; S.verifier = null; flash(msg || 'Your session has ended. Please log in again.'); location.reload(); });
+    S.running = false;
+    api.disconnect(); api.token = null; S.key = null; S.verifier = null;
+    flash(msg || 'Your session has ended. Please sign in again.');
+    await within(3000, dropPush());
+    if (MC.ring) await within(3000, MC.ring.forgetDevice());
+    await C.clearSession();
+    location.reload();
   }
   /** Same login, but the key is no longer valid (the unlock code was changed on the other phone). */
   const relock = (msg) => lock(msg);
 
-  /** Full logout: push off, server session deleted, key + all local data wiped. */
+  /** Log out: server session revoked, push off, this phone's alert address removed, and everything stored here wiped.
+   *  -> false (and nothing is touched) when the server could not be reached: a sign-in that was not revoked must not look logged out. */
   async function logout() {
-    S.running = false; clearTimeout(dayTimer);
-    try { await dropPush(); } catch (e) { /* ignore */ }
-    try { await api.call('logout', { fcmToken: (MC.ring && MC.ring.token()) || '' }, { timeout: 6000 }); } catch (e) { /* ignore */ }
+    if (locking) return true; locking = true;
+    if (window.BS && window.BS.sync) await within(5000, window.BS.sync.run());        // last progress sync: it comes back at the next sign-in
+    let fcm = '';
+    if (MC.ring) await within(3000, MC.ring.address().then((x) => { fcm = x; }));
+    try { await api.call('logout', { fcmToken: fcm }, { timeout: 8000 }); }
+    catch (e) { if (!e || e.code !== 'auth') { locking = false; return false; } }       // 'auth': the server had ended it already
+    S.running = false;
+    await within(4000, dropPush());
+    if (MC.ring) await within(4000, MC.ring.forgetDevice());
     api.disconnect(); api.token = null; S.key = null; S.verifier = null;
+    if (window.BS && window.BS.store) window.BS.store.forget();
     await C.wipeLocal();
     location.reload();
+    return true;
   }
   /** Change the LOGIN password (the unlock code is separate and unchanged). */
   async function changePassword(oldPw, newPw) {
@@ -327,75 +331,8 @@
     throw new api.ApiError('stale', 'Messages kept arriving while re-encrypting. Please try again.');
   }
 
-  // ---- Leaving the app: the private area hides itself (stealth.js); here only the blur for the app switcher, and the day check ----
-  document.addEventListener('visibilitychange', () => {
-    document.body.classList.toggle('privacy', document.hidden);
-    if (!document.hidden && S.exp && Date.now() >= S.exp) forceLogout('A new day has started. Please log in again.');
-  });
-
-  // ================= 1-hour clearing (this device only) + 3-day permanent delete =================
-  // A message that has been SEEN is removed from this phone 1 hour later: mine count from when the other person saw it (blue
-  // tick, server sAt), theirs from when I saw it. Unseen messages never clear. "Removed" means gone from the screen and from
-  // memory (decrypted text, thumbnails, picture URLs, audio); the server keeps everything, and typing the unlock code again
-  // brings it all back with a fresh hour.
-  // On top of that every message is gone for good 3 days after it was sent (the server deletes it, seen or not; see cleanup() in
-  // server.js). Here the same limit is applied on the phone, so nothing older than 3 days can stay on screen or in memory.
-  const CLEAR_MS = 60 * 60 * 1000;
-  const MAX_AGE_MS = 3 * 24 * 60 * 60 * 1000;
-  const expiryOf = (m) => {
-    if (m.pending || m.failed || m.uploading) return 0;
-    const hard = m.ts ? m.ts + MAX_AGE_MS : 0;
-    let soft = 0;
-    if (m.status === 2) { const base = Math.max(m.sAt || 0, m._shown || 0); soft = base ? base + CLEAR_MS : 0; }
-    return soft && hard ? Math.min(soft, hard) : (soft || hard);
-  };
-  function freeMsg(m) {
-    if (m._blob) { try { URL.revokeObjectURL(m._blob); } catch (e) { /* ignore */ } m._blob = null; }
-    if (m._audio) { try { m._audio.pause(); } catch (e) { /* ignore */ } m._audio = null; }
-    if (m.fileId && fileCache.has(m.fileId)) {
-      const p = fileCache.get(m.fileId); fileCache.delete(m.fileId);
-      p.then((url) => { try { URL.revokeObjectURL(url); } catch (e) { /* ignore */ } }).catch(() => {});
-    }
-    m.t = ''; m.rp = null; m.f = null; m._pl = ''; m.rx = {}; m._rawReacts = null;
-  }
-  function dropMsg(m) {
-    S.cleared.add(m.id); S.byId.delete(m.id);
-    const a = S.msgs.get(peerOf(m)); if (a) { const i = a.indexOf(m); if (i >= 0) a.splice(i, 1); }
-    freeMsg(m);
-    if (MC.ui && MC.ui.forget) MC.ui.forget(m.id);
-  }
-  let purging = false, purgeT = 0;
-  async function purgeExpired(before) {             // before = (optional) server says: everything sent before this time is deleted now
-    if (!S.running || purging || document.querySelector('.lightbox')) return;
-    const now = Date.now(), gone = [];
-    for (const m of S.byId.values()) {
-      const e = expiryOf(m);
-      if ((e && now >= e) || (typeof before === 'number' && m.ts && m.ts < before && !m.pending && !m.failed && !m.uploading)) gone.push(m);
-    }
-    if (!gone.length) return;
-    purging = true;
-    try {
-      if (MC.ui && MC.ui.ready && MC.ui.vanish) await MC.ui.vanish(gone.map((m) => m.id));
-      for (const m of gone) { const peer = peerOf(m); S.more[peer] = false; S.hidden[peer] = true; dropMsg(m); }
-      S.dirty = true;
-      refreshUI();
-    } finally { purging = false; }
-  }
-  /** The unlock code was just typed (or re-typed): bring back what was cleared, and start a fresh hour for everything shown. */
-  async function freshStart() {
-    if (S.dirty) {
-      try {
-        S.cleared.clear();
-        const r = await api.call('sync', {}, { timeout: 40000 });
-        await mergeMsgs(r.msgs);
-        S.since = Math.max(S.since, r.maxUpd || 0);
-        for (const p of S.users.keys()) if (p !== S.uid) S.more[p] = (S.msgs.get(p) || []).length >= 1;
-        S.hidden = {}; S.dirty = false;
-      } catch (e) { /* offline: show what is here; the next unlock tries again */ }
-    }
-    const now = Date.now();
-    for (const m of S.byId.values()) m._shown = now;
-  }
+  // ---- Leaving the app: the private area hides itself (stealth.js); here only the blur for the app switcher ----
+  document.addEventListener('visibilitychange', () => { document.body.classList.toggle('privacy', document.hidden); });
 
   // ================= Sync & realtime (Socket.io) =================
   // Ab polling nahi: server naya message / tick / typing / online turant PUSH karta hai.
@@ -404,7 +341,7 @@
     S.pv = r.pv; S.peers = r.peers || {}; S.vapid = r.vapid || S.vapid;
     S.ksalt = r.ksalt || S.ksalt; S.kc = r.kc || S.kc; S.kver = r.kver || S.kver;
     await setUsers(r.users);
-    S.msgs.clear(); S.byId.clear(); S.cleared.clear(); S.dirty = false; S.hidden = {};
+    S.msgs.clear(); S.byId.clear();
     await mergeMsgs(r.msgs);
     S.since = r.maxUpd || 0;
     for (const p of S.users.keys()) if (p !== S.uid) S.more[p] = (S.msgs.get(p) || []).length >= 1;
@@ -477,7 +414,6 @@
       typingTimers[d.from] = setTimeout(() => { if (S.peers[d.from]) S.peers[d.from].typingTo = ''; if (MC.ui) { MC.ui.updateStatus(); MC.ui.presenceChanged(); } }, 4500);
       if (MC.ui) { MC.ui.updateStatus(); MC.ui.presenceChanged(); }
     });
-    api.on('purge', (d) => { if (d && typeof d.before === 'number') purgeExpired(d.before); });   // server just deleted everything older than 3 days
     api.on('pv', (d) => { if (S.running && d && d.pv !== S.pv) { S.pv = d.pv; refreshUsers(); } });
     api.on('state', (ok) => { if (MC.ui && MC.ui.setConn) MC.ui.setConn(ok); });
     api.on('reconnected', () => { catchUp(); });
@@ -815,8 +751,6 @@
     await api.connect();            // WebSocket (token galat ho to ApiError 'auth')
     await fullSync();
     S.running = true;
-    dayEndTimer();
-    if (!purgeT) purgeT = setInterval(purgeExpired, 10000);
     MC.stealth.begin();               // the decoy sky comes first; the private area opens only with the secret code
     try { history.replaceState(history.state, '', location.pathname + location.search + '#u'); } catch (e) { /* ignore */ }   // SW ko pata chale: app unlocked
     MC.ui.setConn(true);
@@ -834,7 +768,7 @@
 
   MC.core = {
     applyTheme, setTheme, saveSettings, resolvedTheme, THEMES, sendVis, react, isVisible, codeLen, tryUnlock, verifyCode, changeCode, keyReady: () => !!S.key,
-    login, signup, restore, logout, forceLogout, lockNow, changePassword, startApp, afterAuth, freshStart, purgeExpired,
+    login, signup, restore, logout, forceLogout, lockNow, changePassword, startApp, afterAuth,
     sendText, sendFiles, recStart, recStop, retry, editMsg, deleteMsg, starMsg, loadOlder, saveProfile,
     getFileUrl, downloadFile, preview, unreadCount, totalUnread, lastMsg, canEdit, nameOf, peerOf, lock,
     clearReply, clearEdit, markTyping, pollNow, askNotif, setupPush, dropPush, refreshUI, isActive, updateTitle, mergeMsgs,

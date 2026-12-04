@@ -21,13 +21,14 @@
         c.classList.add('lit'); BS.audio.sfx('dot', j);
         bag.after(520, () => { c.classList.remove('lit'); bag.after(140, () => flash(j + 1)); });
       };
-      bag.after(600, () => flash(0));
+      const intro = bag.after(600, () => flash(0));
+      const ahead = (share) => { intro(); phase = 'input'; const n = gx.part(len, share); for (; k < n; k++) { g.cells[seq[k]].classList.add('lit'); ctx.right(null, true); } ctx.progress(k / len); };
       g.cells.forEach((c, i) => gx.tap(bag, c, () => {
         if (phase !== 'input' || c.classList.contains('lit')) return;
         if (i === seq[k]) { c.classList.add('lit'); BS.audio.sfx('dot', k); BS.audio.haptic(8); ctx.right(null, true); k++; ctx.progress(k / len); if (k >= len) { phase = 'end'; ctx.done(); } }
         else { phase = 'end'; g.cells[seq[k]].classList.add('good'); ctx.wrong(c, 'You tapped the wrong card'); }
       }));
-      return { destroy() { bag.clear(); g.el.remove(); msg.remove(); }, freeze() { phase = 'end'; }, async bot() { await gx.until(() => phase === 'input'); for (const i of seq) { gx.fire(g.cells[i]); await gx.wait(5); } } };
+      return { ahead, destroy() { bag.clear(); g.el.remove(); msg.remove(); }, freeze() { phase = 'end'; }, async bot() { await gx.until(() => phase === 'input'); for (const i of seq.slice(k)) { gx.fire(g.cells[i]); await gx.wait(5); } } };
     },
   };
 
@@ -54,7 +55,7 @@
       const head = h('div', { class: 'g-aqhead' }, h('b', {}, ctx.title || ''), 'Round ' + (ctx.round + 1) + ' of ' + ctx.rounds);
       const box = h('div', { class: 'g-aq' }, head, left, tank);
       ctx.body.append(box);
-      if (!ctx.preview && !BS.autoBot) water.animate([{ height: '0%' }, { height: s.pct + '%' }], { duration: 600, easing: 'ease-out' });
+      if (!ctx.preview && !ctx.mid && !BS.autoBot) water.animate([{ height: '0%' }, { height: s.pct + '%' }], { duration: 600, easing: 'ease-out' });
       return { destroy() { bag.clear(); box.remove(); }, freeze() { locked = true; }, async bot() { await pad.type(s.pct); } };
     },
   };
@@ -89,7 +90,8 @@
         bag.after(550, () => { c.classList.remove('hit'); hold = false; });
       };
       gx.tap(bag, box, stop);
-      return { destroy() { bag.clear(); box.remove(); }, freeze() { over = true; }, async bot() { while (!over) { const ok = await gx.until(() => !hold && idx === 5); if (!ok) break; gx.fire(box); await gx.wait(40); } } };
+      const ahead = () => { score = s.target >= 44 ? 18 : 15; tries = 3; sc.textContent = score; tl.textContent = '3 attempts left'; ctx.progress(score / s.target); };
+      return { ahead, destroy() { bag.clear(); box.remove(); }, freeze() { over = true; }, async bot() { while (!over) { const ok = await gx.until(() => !hold && idx === 5); if (!ok) break; gx.fire(box); await gx.wait(40); } } };
     },
   };
 
@@ -128,9 +130,11 @@
         bag.after(s.step * 2.1, () => el.remove());
         bag.after(s.step, () => show(j + 1));
       };
+      let intro = null;
       if (ctx.preview) { stage.append(token(s.types[0]), token(s.types[1])); }
-      else bag.after(300, () => show(0));
-      return { destroy() { bag.clear(); stage.remove(); }, freeze() { phase = 'end'; }, async bot() { await gx.until(() => phase === 'ask'); await pad.type(s.stream.filter((x) => x === s.ask).length); } };
+      else intro = bag.after(300, () => show(0));
+      const ahead = () => { if (intro) intro(); ask(); };
+      return { ahead, destroy() { bag.clear(); stage.remove(); }, freeze() { phase = 'end'; }, async bot() { await gx.until(() => phase === 'ask'); await pad.type(s.stream.filter((x) => x === s.ask).length); } };
     },
   };
 

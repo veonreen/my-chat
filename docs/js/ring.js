@@ -24,6 +24,16 @@
       if (r && r.token) { fcmToken = r.token; await api.call('fcmreg', { fcm: r.token }); }
     } catch (e) { /* no Firebase yet / offline: tried again on the next connect */ }
   }
+  /** This phone's alert address (asked again if this page never registered it). '' outside the app. */
+  async function address() {
+    if (isNative && !fcmToken) { try { const r = await nat('getToken'); fcmToken = (r && r.token) || ''; } catch (e) { /* no Firebase / offline */ } }
+    return fcmToken;
+  }
+  /** Signed out: the app throws its alert address away and empties its secure storage. */
+  async function forgetDevice() {
+    fcmToken = '';
+    if (isNative) { try { await nat('forget'); } catch (e) { /* an older app: the server already forgot the address */ } }
+  }
   if (isNative) {
     api.on('state', (ok) => { if (ok) register(); });
     try { const p = plugin(); if (p && p.addListener) p.addListener('tokenRefresh', () => register()); } catch (e) { /* ignore */ }
@@ -177,27 +187,23 @@
     if (!B || !B.ui) return;
     await readSetup();
     if (setupSheet && !setupSheet.closed) setupSheet.close();
-    const body = B.h('div', { class: 'col', style: { gap: '16px' } });
-    setupSheet = B.ui.openSheet(body, { onClose: () => { document.removeEventListener('visibilitychange', onVis); } });
     const onVis = async () => { if (!document.hidden && setupSheet && !setupSheet.closed) { await readSetup(); draw(); } };
+    setupSheet = B.ui.dialog({ title: 'Challenge alerts', kind: 'deep', body: [], onClose: () => { document.removeEventListener('visibilitychange', onVis); } });
     document.addEventListener('visibilitychange', onVis);
-    const step = (n, title, sub, ok, label, fn) => B.h('div', { class: 'vs-row', style: { padding: '12px 0', gap: '16px', borderBottom: '1px solid var(--hair)' } },
-      B.h('div', { style: { width: '28px', height: '28px', borderRadius: '14px', border: '1.5px solid ' + (ok ? 'var(--ok)' : 'var(--hair)'), display: 'flex', alignItems: 'center', justifyContent: 'center', color: ok ? 'var(--ok)' : 'var(--muted)', font: '600 12px var(--sans)', flex: 'none' }, html: ok ? B.ic('check', 16) : String(n) }),
-      B.h('div', { class: 'grow' }, B.h('div', { class: 't14 w6' }, title), B.h('div', { class: 't12 muted' }, sub)),
-      ok ? B.h('span', { class: 'res w' }, 'Done') : B.h('button', { class: 'btn sec', type: 'button', style: { width: 'auto', height: '40px', padding: '0 16px', fontSize: '14px' }, onclick: fn }, label));
+    const step = (n, title, sub, ok, label, fn) => B.h(ok ? 'div' : 'button', { class: 'g-row' + (ok ? ' flat' : ''), type: ok ? null : 'button', 'data-act': 'setup-' + n, onclick: ok ? null : fn },
+      B.h('b', {}, n + '. ' + title + (ok ? ' (done)' : ' \u2014 ' + label)), B.h('small', {}, sub));
+    const wide = (label, act, fn) => B.h('button', { class: 'g-ob g-dok wide', type: 'button', 'data-act': act, onclick: fn }, label);
     function draw() {
       const s = setupSt || {};
-      body.replaceChildren(
-        B.h('h2', { class: 'fr t22', style: { margin: 0 } }, 'Challenge alerts'),
-        B.h('p', { class: 't14 muted', style: { margin: 0 } }, 'So a challenge alert can reach this phone, even when it is locked or asleep. Do each step once.'),
-        B.h('div', {},
-          step(1, 'Notifications', 'Lets the alerts appear.', !!s.notifications, 'Allow', async () => { try { await nat('requestNotifications'); } catch (e) { /* ignore */ } await readSetup(); draw(); }),
-          step(2, 'Full-screen alerts', 'Lets the alert open over the lock screen (Android 14+).', !!s.fullScreen, 'Open', async () => { try { await nat('openFullScreenSettings'); } catch (e) { /* ignore */ } }),
-          step(3, 'Battery: no limits', 'Stops the phone from putting the app to sleep.', !!s.battery, 'Allow', async () => { try { await nat('requestBatteryExemption'); } catch (e) { /* ignore */ } await readSetup(); draw(); }),
-          step(4, 'Auto-start', guideFor(s.brand), false, 'Open', async () => { try { await nat('openAutoStartSettings'); } catch (e) { /* ignore */ } })),
-        B.h('p', { class: 't12 muted', style: { margin: 0 } }, 'Tip: keep the phone\u2019s alarm volume up. The alert sounds on the alarm volume, even in silent mode.'),
-        B.h('button', { class: 'btn sec', type: 'button', onclick: async () => { try { await ring(true); B.toast('Test alert on its way.'); } catch (e) { /* toast shown */ } } }, 'Test challenge alert'),
-        B.h('button', { class: 'btn pri', type: 'button', onclick: () => { MC.LS.set('mychat.ringsetup', 1); setupSheet.close(); } }, allGood(s) ? 'Done' : 'Later'));
+      setupSheet.body.replaceChildren(B.h('div', { class: 'g-rows' },
+        B.h('div', { class: 'g-row flat' }, B.h('small', {}, 'So a challenge alert can reach this phone, even when it is locked or asleep. Do each step once.')),
+        step(1, 'Notifications', 'Lets the alerts appear.', !!s.notifications, 'Allow', async () => { try { await nat('requestNotifications'); } catch (e) { /* ignore */ } await readSetup(); draw(); }),
+        step(2, 'Full-screen alerts', 'Lets the alert open over the lock screen (Android 14+).', !!s.fullScreen, 'Open', async () => { try { await nat('openFullScreenSettings'); } catch (e) { /* ignore */ } }),
+        step(3, 'Battery: no limits', 'Stops the phone from putting the app to sleep.', !!s.battery, 'Allow', async () => { try { await nat('requestBatteryExemption'); } catch (e) { /* ignore */ } await readSetup(); draw(); }),
+        step(4, 'Auto-start', guideFor(s.brand), false, 'Open', async () => { try { await nat('openAutoStartSettings'); } catch (e) { /* ignore */ } }),
+        B.h('div', { class: 'g-row flat' }, B.h('small', {}, 'Keep the phone\u2019s alarm volume up: the alert sounds on the alarm volume, even in silent mode.'))),
+        wide('Test challenge alert', 'setup-test', async () => { try { await ring(true); B.toast('Test alert on its way.'); } catch (e) { /* toast shown */ } }),
+        wide(allGood(s) ? 'Done' : 'Later', 'setup-done', () => { MC.LS.set('mychat.ringsetup', 1); setupSheet.close(); }));
     }
     draw();
   }
@@ -207,7 +213,8 @@
     if (!isNative || offered || MC.LS.get('mychat.ringsetup', 0)) return;
     offered = true;
     const s = await readSetup(); if (!s || allGood(s)) { MC.LS.set('mychat.ringsetup', 1); return; }
-    setTimeout(() => { if (MC.stealth && MC.stealth.state && MC.stealth.state() === 'decoy') openSetup(); else offered = false; }, 1500);
+    const calm = () => MC.stealth && MC.stealth.state() === 'decoy' && !(window.BS && window.BS.play && window.BS.play.active());      // never over a game
+    setTimeout(() => { if (calm()) openSetup(); else offered = false; }, 1500);
   }
 
   // ================= Settings rows =================
@@ -230,5 +237,5 @@
     const d = e.data || {}; if (d.t === 'ring-open' && d.id && /^[a-f0-9]{32}$/.test(d.ack || '') && Date.now() - (d.ts || 0) < RING_MS) show({ id: d.id, ack: d.ack });
   });
 
-  MC.ring = { isNative, ring, show, dismiss, openSetup, offerSetupOnce, settingsRows, star, register, token: () => fcmToken, setStatus, _state: () => ({ cur, coolLeft, tone: !!tone }) };
+  MC.ring = { isNative, ring, show, dismiss, later: () => { if (cur) { decline(); return true; } return false; }, openSetup, offerSetupOnce, settingsRows, star, register, token: () => fcmToken, address, forgetDevice, setStatus, _state: () => ({ cur, coolLeft, tone: !!tone }) };
 })();

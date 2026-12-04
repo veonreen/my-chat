@@ -50,7 +50,8 @@
         else { locked = true; c.classList.add('bad'); cellOf(order[k]).classList.add('good'); ctx.wrong(c, months ? 'You tapped the wrong month' : 'You tapped the wrong number'); }
       }));
       gx.wave(ctx, g);
-      return { destroy() { bag.clear(); g.el.remove(); }, freeze() { locked = true; }, async bot() { for (const v of order) { await gx.wait(2); gx.fire(cellOf(v)); } } };
+      const ahead = (share) => { const n = gx.part(order.length, share); for (; k < n; k++) { cellOf(order[k]).classList.add('blank'); ctx.right(null, true); } ctx.progress(k / order.length); };
+      return { ahead, destroy() { bag.clear(); g.el.remove(); }, freeze() { locked = true; }, async bot() { for (const v of order) { await gx.wait(2); gx.fire(cellOf(v)); } } };
     },
   };
 
@@ -65,7 +66,13 @@
       const g = gx.grid(ctx.body, 4, 5, 'g-pairs', (c, i) => { c.classList.add('g-card', 'up'); c.append(h('span', { class: 'g-face', html: A.sil(deck[i]) })); });
       const flip = (c, up) => { c.classList.toggle('up', up); if (!ctx.preview && !BS.autoBot) c.animate([{ transform: 'scaleX(.05)' }, { transform: 'scaleX(1)' }], { duration: 180, easing: 'ease-out' }); };
       gx.wave(ctx, g);
-      bag.after(s.look, () => { g.cells.forEach((c) => flip(c, false)); phase = 'play'; BS.audio.sfx('swoosh'); ctx.start(); });
+      const look = bag.after(s.look, () => { g.cells.forEach((c) => flip(c, false)); phase = 'play'; BS.audio.sfx('swoosh'); ctx.start(); });
+      const ahead = (share) => {
+        look(); g.cells.forEach((c) => c.classList.remove('up')); phase = 'play';
+        const m = gx.part(names.length, share);
+        names.slice(0, m).forEach((nm) => { [deck.indexOf(nm), deck.lastIndexOf(nm)].forEach((i) => g.cells[i].classList.add('up')); left -= 2; ctx.right(null, true); });
+        ctx.progress(1 - left / 20);
+      };
       g.cells.forEach((c, i) => gx.tap(bag, c, () => {
         if (phase !== 'play' || c.classList.contains('up')) return;
         flip(c, true); BS.audio.sfx('tap'); open.push(i);
@@ -78,7 +85,7 @@
         bag.after(650, () => { flip(g.cells[a], false); flip(g.cells[b], false); phase = 'play'; });
       }));
       return {
-        destroy() { bag.clear(); g.el.remove(); }, freeze() { phase = 'end'; },
+        ahead, destroy() { bag.clear(); g.el.remove(); }, freeze() { phase = 'end'; },
         async bot() { await gx.until(() => phase === 'play'); for (const nm of names) { for (const i of [deck.indexOf(nm), deck.lastIndexOf(nm)]) { gx.fire(g.cells[i]); await gx.wait(3); } } },
       };
     },
@@ -126,7 +133,8 @@
       gx.tap(bag, no, () => ans(false, no)); gx.tap(bag, yes, () => ans(true, yes));
       bag.on(document, 'keydown', (e) => { if (e.key === 'ArrowRight') ans(true, yes); else if (e.key === 'ArrowLeft') ans(false, no); });
       show(false);
-      return { destroy() { bag.clear(); box.remove(); }, freeze() { locked = true; }, async bot() { for (let k = 0; k < L.length; k++) { gx.fire(L[k].truth ? yes : no); await gx.wait(8); } } };
+      const ahead = (share) => { const n = gx.part(L.length, share); for (; i < n; i++) ctx.right(null, true); ctx.progress(i / L.length); show(false); };
+      return { ahead, destroy() { bag.clear(); box.remove(); }, freeze() { locked = true; }, async bot() { for (let k = i; k < L.length; k++) { gx.fire(L[k].truth ? yes : no); await gx.wait(8); } } };
     },
   };
 
@@ -161,7 +169,8 @@
         else { locked = true; ctx.wrong(b, 'You chose an incorrect answer!'); }
       };
       show(false);
-      return { destroy() { bag.clear(); box.remove(); }, freeze() { locked = true; }, async bot() { for (let k = 0; k < L.length; k++) { gx.fire(btns.find((b) => good(b.dataset.c))); await gx.wait(8); } } };
+      const ahead = (share) => { const n = gx.part(L.length, share); for (; i < n; i++) ctx.right(null, true); ctx.progress(i / L.length); show(false); };
+      return { ahead, destroy() { bag.clear(); box.remove(); }, freeze() { locked = true; }, async bot() { for (let k = i; k < L.length; k++) { gx.fire(btns.find((b) => good(b.dataset.c))); await gx.wait(8); } } };
     },
   };
 })();

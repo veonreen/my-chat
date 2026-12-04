@@ -1,4 +1,4 @@
-/* BrainSkillz: boot. The game opens straight away (no login wall). A saved login (valid until midnight IST) reconnects in the background. */
+/* BrainSkillz: boot. The game opens straight away (no login wall). A device that signed in once reconnects in the background. */
 (function () {
   const MC = window.MC;
   const core = MC.core;
@@ -21,7 +21,6 @@
     setTimeout(() => {
       const sp = $('bs-splash'); if (sp) { sp.classList.add('out'); setTimeout(() => sp.remove(), 380); }
       if (flash) BS.toast(flash, 4200);
-      else if (st === 'expired') BS.toast('A new day has started. Sign in again to sync.', 4200);
     }, wait);
     if (st === 'ok') BS.ui.afterSignIn(false);
     window.__bsBooted = true;

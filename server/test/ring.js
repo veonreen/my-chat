@@ -180,11 +180,11 @@ const start = (port, env, dataDir) => spawn(process.execPath, ['server.js'], { e
   const left = dbq.prepare('SELECT token FROM fcm_tokens WHERE uid=?').all(B.uid).map((r) => r.token);
   t('logging out removes only that phone\'s address', lo.ok && !left.includes(TB1) && left.some((x) => x.startsWith('bobsecond-')), left);
 
-  // ---- the ring records are deleted with the 3-day cleanup ----
+  // ---- alert records are kept (v7.2: nothing is deleted on a timer) ----
   const dbw = new Database(path.join(d1, 'mychat.db')); dbw.pragma('journal_mode = WAL');
   dbw.prepare('UPDATE rings SET ts=?').run(Date.now() - 4 * 86400000); dbw.close();
   await sleep(4500);
-  t('ring records older than 3 days are deleted by the cleanup job', dbq.prepare('SELECT COUNT(*) c FROM rings').get().c === 0);
+  t('old alert records are kept', dbq.prepare('SELECT COUNT(*) c FROM rings').get().c > 0);
   dbq.close();
 
   srv.kill(); mockServer.close();

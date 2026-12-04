@@ -6,9 +6,9 @@ set -euo pipefail
 RECIPIENT="age1ldau7cqnxfq2luecuxakl7dzaaw4n5sxs4l0k49hm66fpqqyjeqq0tmwcr"
 APP=/docker/mychat
 OUT=$APP/backups
-# v5.1: only the last 3 daily backups are kept (messages are deleted after 3 days, old backups must not keep them alive).
-# 4200 min = 70 h: with one backup a day this keeps exactly today + the 2 before it.
-KEEP_MIN=4200
+# v7.2: the last 14 daily backups are kept.
+# 20040 min = 334 h: with one backup a day this keeps exactly today + the 13 before it.
+KEEP_MIN=20040
 TS=$(date +%F-%H%M)
 
 umask 077

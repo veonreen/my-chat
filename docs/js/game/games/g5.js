@@ -30,7 +30,7 @@
         if (locked) return; locked = true;
         if (v === s.ans) { ctx.right(null); ctx.done(); } else ctx.wrong(st.ok, 'There were ' + s.ans + ', not ' + v);
       });
-      return { destroy() { bag.clear(); box.remove(); }, freeze() { locked = true; }, async bot() { await st.answer(s.ans); } };
+      return { ahead(share) { st.set(gx.part(s.ans, share)); }, destroy() { bag.clear(); box.remove(); }, freeze() { locked = true; }, async bot() { await st.answer(s.ans); } };
     },
   };
 
@@ -77,7 +77,8 @@
         const bad = state.filter((x) => x !== 2).length; ctx.progress(1 - bad / total);
         if (!bad) { locked = true; ctx.right(null); ctx.done(); }
       }));
-      return { destroy() { bag.clear(); g.el.remove(); }, freeze() { locked = true; }, async bot() { for (let i = 0; i < 40; i++) while (!locked && state[i] !== 2) { gx.fire(g.cells[i]); await gx.wait(2); } } };
+      const ahead = (share) => { let n = gx.part(total, share); for (let i = 0; i < 40 && n > 0; i++) if (state[i] !== 2) { state[i] = 2; paint(i); n--; } ctx.progress(1 - state.filter((x) => x !== 2).length / total); };
+      return { ahead, destroy() { bag.clear(); g.el.remove(); }, freeze() { locked = true; }, async bot() { for (let i = 0; i < 40; i++) while (!locked && state[i] !== 2) { gx.fire(g.cells[i]); await gx.wait(2); } } };
     },
   };
 
@@ -114,7 +115,17 @@
         if (okN === 9) { locked = true; ctx.right(null); ctx.done(); }
       };
       tiles.forEach((t, v) => gx.tap(bag, t, () => move(v)));
-      return { destroy() { bag.clear(); box.remove(); }, freeze() { locked = true; }, async bot() { for (let k = s.moves.length - 1; k >= 0 && !locked; k--) { gx.fire(tiles[board[s.moves[k]]]); await gx.wait(5); } } };
+      let left = s.moves.length;                    // solving = undoing the shuffle, last move first
+      const ahead = (share) => {
+        for (let n = Math.floor(s.moves.length * share * 0.8); n > 0 && left > 0; n--) {
+          const next = board.slice(), blank = next.indexOf(8), from = s.moves[left - 1];
+          [next[blank], next[from]] = [next[from], next[blank]];
+          if (next.every((x, i) => x === i)) break;
+          board.splice(0, 9, ...next); left--;
+        }
+        place(); ctx.progress(board.filter((x, i) => x === i).length / 9);
+      };
+      return { ahead, destroy() { bag.clear(); box.remove(); }, freeze() { locked = true; }, async bot() { for (let k = left - 1; k >= 0 && !locked; k--) { gx.fire(tiles[board[s.moves[k]]]); await gx.wait(5); } } };
     },
   };
 

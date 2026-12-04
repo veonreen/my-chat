@@ -27,12 +27,12 @@ const MAX_USERS = Number(process.env.MAX_USERS) || 2;
 // Production keeps SIGNUP_ENABLED=false (docker-compose.yml): no new accounts at all, existing ones sign in as before.
 const SIGNUP_ENABLED = !/^(false|0|no|off)$/i.test(String(process.env.SIGNUP_ENABLED || '').trim());
 const INVITE_ONLY = 'Cloud sync is invite-only right now. Keep playing as guest!';
-// v5: a login lasts until the next midnight in India (IST = UTC+5:30), then the person logs in again.
-const IST_MS = 5.5 * 3600000;
-const sessionEnd = (now) => Math.floor((now + IST_MS) / 86400000) * 86400000 + 86400000 - IST_MS;
-const MAX_SESSIONS = 5;                 // ek user ke max itne active session (naye aane par sabse purane hat'te hain)
+// v7.2: one sign-in per phone. A session lives as long as it is used: every use (at most once a day) pushes its end SESSION_MS ahead.
+// It ends only by Log out, a password change on another device, or when more than MAX_SESSIONS newer-used ones exist.
+const DAY_MS = 86400000;
+const SESSION_MS = 3650 * DAY_MS;       // ten years without a single use
+const MAX_SESSIONS = 5;                // per user; the least recently used ones go first
 const EDIT_WINDOW_MS = 15 * 60 * 1000;
-const RETENTION_MS = Number(process.env.RETENTION_MS) || 3 * 24 * 3600 * 1000;   // v5.1: messages, reactions and files are deleted for good this long after sending
 const MAX_UPLOAD_B64 = 9000000;
 const MAX_PAYLOAD = 45000;
 const LOGIN_MAX_FAILS = 8, LOGIN_LOCK_MS = 10 * 60 * 1000;
@@ -127,7 +127,9 @@ const q = {
   purgeSessions: db.prepare('DELETE FROM sessions WHERE expires<?'),
   setPw: db.prepare('UPDATE users SET salt=?, hash=? WHERE uid=?'),
   delOtherSessions: db.prepare('DELETE FROM sessions WHERE uid=? AND tokenHash<>?'),
-  trimSessions: db.prepare('DELETE FROM sessions WHERE uid=? AND tokenHash NOT IN (SELECT tokenHash FROM sessions WHERE uid=? ORDER BY created DESC LIMIT ?)'),
+  renewSession: db.prepare('UPDATE sessions SET expires=? WHERE tokenHash=?'),
+  keepSessions: db.prepare('UPDATE sessions SET expires=? WHERE expires>? AND expires<?'),
+  trimSessions: db.prepare('DELETE FROM sessions WHERE uid=? AND tokenHash NOT IN (SELECT tokenHash FROM sessions WHERE uid=? ORDER BY expires DESC, created DESC LIMIT ?)'),
 };
 
 // ====== VAPID (Web Push keys; ek baar ban ke DB me rehti hain) ======
@@ -303,12 +305,15 @@ function stopRing(r, missed) {                                           // ever
 // ====== AUTH ======
 function authToken(token) {
   if (!token || typeof token !== 'string' || token.length < 32 || token.length > 200) throw new E('auth');
-  const s = q.getSession.get(sha256(token));
-  if (!s || s.expires < Date.now()) { if (s) q.delSession.run(s.tokenHash); throw new E('auth'); }
+  const s = q.getSession.get(sha256(token)), now = Date.now();
+  if (!s || s.expires < now) { if (s) q.delSession.run(s.tokenHash); throw new E('auth'); }
+  if (s.expires < now + SESSION_MS - DAY_MS) q.renewSession.run(now + SESSION_MS, s.tokenHash);      // in use: stays signed in
   return s.uid;
 }
+// Logins made before 7.2 were due to end at the next midnight: whoever is still signed in now stays signed in.
+q.keepSessions.run(Date.now() + SESSION_MS, Date.now(), Date.now() + 2 * DAY_MS);
 function createSession(uid, ua) {
-  const token = rnd(64), now = Date.now(), exp = sessionEnd(now);
+  const token = rnd(64), now = Date.now(), exp = now + SESSION_MS;
   q.insSession.run(sha256(token), uid, now, exp, String(ua || '').slice(0, 120));
   q.trimSessions.run(uid, uid, MAX_SESSIONS);
   return { token, exp };
@@ -432,6 +437,7 @@ const ACTIONS = {
     if (m.frm !== ctx.uid) throw new E('forbidden');
     q.delMsg.run(nextUpd(), m.id);
     if (m.fileId) { q.delFile.run(m.fileId); fs.unlink(path.join(DATA_DIR, 'files', m.fileId), () => {}); }
+    db.pragma('wal_checkpoint(TRUNCATE)');                 // what was deleted does not linger in the write-ahead log
     const row = q.msgById.get(m.id);
     pushMsgs([row], ctx.sid);
     return { ok: true, msg: msgOut(row, ctx.uid) };
@@ -689,59 +695,14 @@ io.on('connection', (socket) => {
 setInterval(() => { try { q.purgeSessions.run(Date.now()); } catch (e) { /* ignore */ } }, 6 * 3600 * 1000).unref();
 process.on('unhandledRejection', (e) => console.error('unhandledRejection', e));
 
-// ====== v5.1: permanent delete ======
-// Every message (with its reactions: they live in the same row) and every file/photo is deleted for good RETENTION_MS after it was
-// sent: DB row, file on disk, and any trace in the SQLite file (secure_delete zero-fills freed pages, then checkpoint + VACUUM).
-// Both phones also drop it from memory (client does the same maths; the 'purge' event makes connected ones do it right now).
+// ====== v7.2: nothing is deleted on a timer ======
+// Messages, reactions and files stay on the server until a person deletes them ("delete for everyone"). secure_delete stays on, so
+// what a person does delete is really gone from the database file too.
 db.pragma('secure_delete = ON');
-function shredFile(p) {                         // overwrite with zeros, then unlink (files are ciphertext anyway: belt and braces)
-  try {
-    const fd = fs.openSync(p, 'r+'); const size = fs.fstatSync(fd).size;
-    const z = Buffer.alloc(64 * 1024); for (let off = 0; off < size; off += z.length) fs.writeSync(fd, z, 0, Math.min(z.length, size - off), off);
-    fs.fsyncSync(fd); fs.closeSync(fd);
-  } catch (e) { /* missing or unreadable: just try to remove it */ }
-  try { fs.unlinkSync(p); } catch (e) { /* already gone */ }
-}
-let cleaning = false;
-function cleanup(now = Date.now()) {
-  if (cleaning) return { msgs: 0, files: 0, skipped: true };
-  cleaning = true;
-  try {
-    const cutoff = now - RETENTION_MS;
-    const ids = new Set(db.prepare('SELECT fileId FROM files WHERE ts<?').all(cutoff).map((r) => r.fileId));
-    for (const r of db.prepare("SELECT fileId FROM messages WHERE ts<? AND fileId<>''").all(cutoff)) ids.add(r.fileId);
-    let msgs = 0, rings = 0;
-    db.transaction(() => {
-      msgs = db.prepare('DELETE FROM messages WHERE ts<?').run(cutoff).changes;
-      rings = db.prepare('DELETE FROM rings WHERE ts<?').run(cutoff).changes;
-      for (const id of ids) q.delFile.run(id);
-    })();
-    const dir = path.join(DATA_DIR, 'files');
-    let files = 0;
-    for (const id of ids) { for (const name of [id, id + '.rk']) if (fs.existsSync(path.join(dir, name))) { shredFile(path.join(dir, name)); files++; } }
-    // stray files (upload never linked, or a half-finished code change) that are older than the limit
-    const known = new Set(q.allFiles.all().map((r) => r.fileId));
-    for (const name of fs.readdirSync(dir)) {
-      const p = path.join(dir, name);
-      if (known.has(name.replace(/\.rk$/, ''))) continue;
-      try { if (fs.statSync(p).mtimeMs < cutoff) { shredFile(p); files++; } } catch (e) { /* ignore */ }
-    }
-    if (msgs || files || rings) {
-      db.pragma('wal_checkpoint(TRUNCATE)'); db.exec('VACUUM'); db.pragma('wal_checkpoint(TRUNCATE)');
-      for (const uid of uidList()) emitTo(uid, 'purge', { before: cutoff });
-      console.log(`cleanup: removed ${msgs} messages and ${files} files older than ${Math.round(RETENTION_MS / 3600000)} h`);
-    }
-    return { msgs, files };
-  } catch (e) { console.error('cleanup failed', e && e.stack || e); return { msgs: 0, files: 0, error: true }; }
-  finally { cleaning = false; }
-}
 
 if (require.main === module) {
-  const every = Number(process.env.CLEANUP_EVERY_MS) || 3600 * 1000;
-  setInterval(cleanup, every).unref();
-  setTimeout(cleanup, Math.min(20000, every)).unref();       // also shortly after every start
   server.listen(PORT, '0.0.0.0', () => console.log(`BrainSkillz v7 listening on :${PORT}  data=${DATA_DIR}  origins=${ORIGINS.join(',')}`));
   const stop = () => { io.close(); server.close(); try { db.close(); } catch (e) { /* ignore */ } process.exit(0); };
   process.on('SIGTERM', stop); process.on('SIGINT', stop);
 }
-module.exports = { app, server, io, db, cleanup, GAME };
+module.exports = { app, server, io, db, GAME };

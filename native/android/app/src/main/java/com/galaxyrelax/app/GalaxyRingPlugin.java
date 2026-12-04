@@ -60,6 +60,31 @@ public class GalaxyRingPlugin extends Plugin {
         });
     }
 
+    /** Log out: throw this phone's alert address away, silence it and empty the secure storage. */
+    @PluginMethod public void forget(final PluginCall call) {
+        final Context c = ctx();
+        RingService.stopRing(c, null);
+        NotificationManagerCompat.from(c).cancelAll();
+        c.getSharedPreferences(Cfg.PREFS, Context.MODE_PRIVATE).edit().remove(Cfg.PREF_TOKEN).apply();
+        SecureStore.clear(c);
+        try { FirebaseApp.getInstance(); } catch (IllegalStateException e) { call.resolve(); return; }
+        FirebaseMessaging.getInstance().deleteToken().addOnCompleteListener(task -> call.resolve());
+    }
+
+    // ---------- the sign-in of this phone, sealed by the Android Keystore ----------
+    @PluginMethod public void secureSet(PluginCall call) {
+        String v = call.getString("value", "");
+        if (v == null || v.isEmpty() || v.length() > 4096) { call.reject("bad_value"); return; }
+        try { SecureStore.put(ctx(), v); call.resolve(); }
+        catch (Exception e) { call.reject("secure_failed"); }
+    }
+
+    @PluginMethod public void secureGet(PluginCall call) {
+        JSObject o = new JSObject(); o.put("value", SecureStore.get(ctx())); call.resolve(o);
+    }
+
+    @PluginMethod public void secureClear(PluginCall call) { SecureStore.clear(ctx()); call.resolve(); }
+
     // ---------- what is set up? ----------
     @PluginMethod public void checkSetup(PluginCall call) {
         Context c = ctx();

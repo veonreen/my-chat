@@ -51,9 +51,10 @@
         if (!BS.autoBot) pulse.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.35)', offset: 0.3 }, { transform: 'scale(1)' }], { duration: 220 });
         bag.after(s.gaps[k], () => buzz(k + 1));
       };
+      let intro = null;
       if (ctx.preview) { pulse.remove(); const wrap = h('div', { class: 'g-askpad' }); box.append(wrap); gx.keypad(bag, wrap, { empty: 'How many?' }); }
-      else bag.after(800, () => buzz(0));
-      return { destroy() { bag.clear(); box.remove(); }, freeze() { phase = 'end'; }, async bot() { await gx.until(() => phase === 'ask'); await pad.type(s.n); } };
+      else intro = bag.after(800, () => buzz(0));
+      return { ahead() { if (intro) intro(); ask(); }, destroy() { bag.clear(); box.remove(); }, freeze() { phase = 'end'; }, async bot() { await gx.until(() => phase === 'ask'); await pad.type(s.n); } };
     },
   };
 
@@ -127,7 +128,8 @@
       gx.tap(bag, bl, () => swipe(-1)); gx.tap(bag, br, () => swipe(1));
       bag.on(document, 'keydown', (e) => { if (e.key === 'ArrowLeft') swipe(-1); else if (e.key === 'ArrowRight') swipe(1); });
       card();
-      return { destroy() { bag.clear(); box.remove(); }, freeze() { locked = true; }, async bot() { while (!locked && k < s.list.length) { gx.fire(s.L.includes(s.list[k]) ? bl : br); await gx.wait(8); } } };
+      const ahead = (share) => { const n = gx.part(s.list.length, share); for (; k < n; k++) ctx.right(null, true); ctx.progress(k / s.list.length); card(); };
+      return { ahead, destroy() { bag.clear(); box.remove(); }, freeze() { locked = true; }, async bot() { while (!locked && k < s.list.length) { gx.fire(s.L.includes(s.list[k]) ? bl : br); await gx.wait(8); } } };
     },
   };
 })();

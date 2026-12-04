@@ -1,7 +1,8 @@
 /* BrainSkillz v7.1 UI test (headless Chrome, phone-sized, a real local server on a temp folder). Test code only; the real code is never in this file.
  * Covers: game first, hidden chat only after Settings > Redeem, redeem signed in AND as a guest, phone-keyboard habits, wrong code,
- * chat works (send/receive/ticks), PRIVACY (every way of leaving removes the chat in the same task), back button,
- * challenge alert overlay (Play/Later, no call words), 1v1 end to end, a bot-played level, no console errors.
+ * chat works (send/receive/ticks), PRIVACY (every way of leaving removes the chat in the same task and lands mid-game), the controller
+ * button / Back / shake / 3 s hold, the disguise round saving nothing, Back in the browser and in the (mocked) Android shell, one
+ * sign-in per phone (restart, days later), Account > Log out, nothing auto-deleted, challenge alert overlay, 1v1, a bot-played level.
  * Usage: TEST_NODE_MODULES=<dir with puppeteer-core> node tools/ui-test/bs7.cjs */
 const { spawn } = require('child_process');
 const http = require('http'), fs = require('fs'), path = require('path'), os = require('os');
@@ -21,7 +22,7 @@ const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
   let srv = startApi({});
   const web = http.createServer((q, s) => {
     let p = decodeURIComponent(q.url.split('?')[0]); if (p === '/') p = '/index.html';
-    if (p === '/js/config.js') { s.setHeader('Content-Type', 'text/javascript'); return s.end(`window.MYCHAT_API="http://127.0.0.1:${API_PORT}";window.MYCHAT_VERSION="7.1.0";`); }
+    if (p === '/js/config.js') { s.setHeader('Content-Type', 'text/javascript'); return s.end(`window.MYCHAT_API="http://127.0.0.1:${API_PORT}";window.MYCHAT_VERSION="7.2.0";`); }
     const f = path.join(ROOT, 'docs', p);
     if (!f.startsWith(path.join(ROOT, 'docs')) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { s.statusCode = 404; return s.end('nf'); }
     s.setHeader('Content-Type', MIME[path.extname(f)] || 'application/octet-stream'); s.setHeader('Service-Worker-Allowed', '/'); fs.createReadStream(f).pipe(s);
@@ -68,6 +69,20 @@ const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
     await click(p, '[data-act=redeem-go]');
   }
   const chat = (p, ms) => wf(p, () => MC.stealth.state() === 'chat', ms || 60000).catch(() => {});
+  async function login(p, user, load) {                          // sign in to an account made earlier
+    if (load !== false) { if (!(await p.evaluate(() => window.__bsBooted === true).catch(() => false))) await boot(p); }
+    await p.evaluate(() => BS.ui.openSignIn()); await p.waitForSelector('#f-user', { visible: true }); await sleep(380);
+    await p.type('#f-user', user); await p.type('#f-pass', 'secret-pass-1'); await click(p, '[data-act=signin-go]');
+    await wf(p, () => BS.sync.signedIn() && MC.S.running, 40000); await sleep(600);
+  }
+  async function logOut(p) {                                     // as a person does it: Settings > Account > Log out > Log out
+    await p.evaluate(() => { BS.play.reset(); BS.ui.closeAll(); BS.ui.show('home'); }); await sleep(300);
+    await click(p, '[data-act=settings]'); await sleep(350); await click(p, '[data-act=account]'); await sleep(350); await click(p, '[data-act=logout]'); await sleep(350);
+    const nav = p.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 30000 }).catch(() => {});
+    await click(p, '[data-act=so-yes]'); await nav;
+    await wf(p, () => window.__bsBooted === true && !document.getElementById('bs-splash'), 40000); await sleep(500);
+  }
+  const health = async () => { for (let i = 0; i < 60; i++) { try { if ((await fetch(`http://127.0.0.1:${API_PORT}/health`)).ok) return; } catch (e) { /* not up yet */ } await sleep(500); } };
   const leaveChat = async (p) => { await p.evaluate(() => { if (MC.stealth.state() === 'chat') MC.stealth.hide('away'); }); await sleep(250); };
   try {
     const A = await phone('A'); const a = A.p; await a.evaluateOnNewDocument(MOCK);
@@ -102,9 +117,52 @@ const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
     await wf(a, () => [...MC.S.byId.values()].some((m) => m.t === 'reply from B'), 20000);
     t('chat works both ways', true);
     await a.screenshot({ path: path.join(OUT, 'a-chat.png') });
-    // device back button inside the open chat closes the conversation, it does not drop to the game
-    await a.evaluate(() => history.back()); await sleep(600);
-    t('back button in the chat: leaves the conversation, stays in the private area', (await state(a)) === 'chat' && await a.evaluate(() => !MC.S.current), await a.evaluate(() => ({ st: MC.stealth.state(), cur: !!MC.S.current })));
+    // ---------- BACK TO THE GAME: header button, Back, 3 second hold, shake, app resume: all land mid-game, nothing is saved ----------
+    await a.evaluate(() => { BS.store.set((s) => { s.stars[1] = 3; s.stars[2] = 4; s.best[1] = 70; s.brains = 11; s.xp = 90; s.clears = 2; s.intro = { fail: 1, stars: 1 }; }, true); });
+    await sleep(900);
+    const progress = (p) => p.evaluate(() => { const s = BS.store.get(); return JSON.stringify([s.stars, s.best, s.brains, s.xp, s.streak, s.clears, s.dailyDone, s.lastChest]); });
+    const before = await progress(a);
+    const midNow = () => ({ st: MC.stealth.state(), app: !!document.getElementById('app'), p: BS.test.peek(), body: !!document.querySelector('#game .g-play .g-body[data-game]'), shown: !document.getElementById('game').classList.contains('hidden'), over: !!document.querySelector('.g-card-screen, .g-dim, .g-tut') });
+    const isMid = (m) => !!(m.st === 'decoy' && !m.app && m.body && m.shown && !m.over && m.p && m.p.kind === 'cover' && m.p.n === 3 && m.p.round >= 1 && m.p.started && m.p.time > 0.1);
+    const openChatA = async () => {
+      if ((await state(a)) !== 'chat') { await redeem(a, CODE); await chat(a); await sleep(700); }
+      await a.evaluate(() => { if (!MC.S.current) MC.ui.openChat([...MC.S.users.keys()].find((k) => k !== MC.S.uid)); }); await sleep(450);
+    };
+    const record = () => a.evaluate(() => { window.__fr = []; let n = 0; const f = () => { window.__fr.push({ st: MC.stealth.state(), app: !!document.getElementById('app'), mid: !!document.querySelector('#game .g-play .g-body[data-game]') && !document.getElementById('game').classList.contains('hidden') }); if (++n < 900) requestAnimationFrame(f); }; requestAnimationFrame(f); });
+    const frames = () => a.evaluate(() => window.__fr);
+    const noFlash = (fr) => { const i = fr.findIndex((x) => x.st === 'decoy'); return i >= 0 && fr.slice(i).every((x) => !x.app && x.mid); };
+    await openChatA();
+    const btn = await a.evaluate(() => { const b = document.getElementById('btn-game'), r = b.getBoundingClientRect(), hd = b.closest('.ch-head').getBoundingClientRect(); return { w: r.width, h: r.height, left: r.left - hd.left, first: b.parentElement.firstElementChild === b, svg: !!b.querySelector('svg path'), text: b.textContent.trim() }; });
+    t('chat header: controller button top-left, 44 px, drawn icon (no emoji)', btn.w >= 44 && btn.h >= 44 && btn.left < 20 && btn.first && btn.svg && btn.text === '', btn);
+    await a.screenshot({ path: path.join(OUT, 'a-chat-button.png') });
+    const leaveBy = {
+      'controller button': async () => { await a.tap('#btn-game'); },
+      'back button (browser)': async () => { await a.evaluate(() => history.back()); },
+      '3 second hold': async () => { const r = await a.evaluate(() => { const x = document.querySelector('#chat .ch-head').getBoundingClientRect(); return { x: x.left + x.width * 0.45, y: x.top + x.height / 2 }; }); await a.touchscreen.touchStart(r.x, r.y); await sleep(3500); await a.touchscreen.touchEnd(); },
+      'shake': async () => { await a.evaluate(async () => { for (let i = 0; i < 8; i++) { window.dispatchEvent(new DeviceMotionEvent('devicemotion', { accelerationIncludingGravity: { x: i % 2 ? 25 : -25, y: i % 2 ? 20 : -20, z: 9 } })); await new Promise((r) => setTimeout(r, 90)); } }); },
+      'app resume (__gxAway, __gxBack)': async () => { await a.evaluate(() => { window.__gxAway(); window.__gxBack(); }); },
+    };
+    for (const [name, go] of Object.entries(leaveBy)) {
+      await openChatA(); await record(); await go(); await sleep(700);
+      const m = await a.evaluate(midNow);
+      t(name + ': chat -> straight into a round of the current level, already under way', isMid(m), m);
+      const fr = await frames();
+      t(name + ': no frame with the chat or without the game after leaving', noFlash(fr), { n: fr.length, bad: fr.filter((x) => x.st === 'decoy' && (x.app || !x.mid)).length });
+      await sleep(500);
+      const m2 = await a.evaluate(midNow);
+      t(name + ': the clock is running', !!(m2.p && m.p && m2.p.time > m.p.time), [m.p, m2.p]);
+    }
+    await a.screenshot({ path: path.join(OUT, 'a-midgame.png') });
+    await a.evaluate(() => history.back()); await sleep(500);
+    t('leaving the disguise round with Back: level list, nothing lost', await a.evaluate(() => !BS.play.active() && BS.ui.screen() === 'levels') && (await progress(a)) === before, [before, await progress(a)]);
+    await openChatA();
+    await a.evaluate(() => { BS.autoBot = { speed: 0, onFail: () => 'abort' }; BS.play.last = null; MC.stealth.hide('game'); });
+    await wf(a, () => !!document.querySelector('[data-screen=results]'), 30000).catch(() => {});
+    const fin = await a.evaluate(() => { BS.autoBot = null; return { last: BS.play.last && { kind: BS.play.last.session.kind, stars: BS.play.last.res.stars, n: BS.play.last.session.n }, text: (document.querySelector('[data-screen=results]') || {}).innerText }; });
+    t('finishing the disguise round shows a normal results screen', !!fin.last && fin.last.kind === 'cover' && fin.last.stars >= 1 && /LEVEL 3/.test(fin.text) && /CONGRATS/.test(fin.text), fin);
+    await sleep(900); await a.evaluate(() => BS.store.flush());
+    t('...and saves nothing: stars, best, Brains, XP, streak, clears unchanged', (await progress(a)) === before, [before, await progress(a)]);
+    await a.evaluate(() => { BS.play.leaveResults && BS.play.leaveResults(); BS.ui.show('home'); });
 
     // ---------- PRIVACY: every way of leaving removes the chat in the same task ----------
     const shown = (p) => p.evaluate(() => ({ state: MC.stealth.state() }));
@@ -122,11 +180,14 @@ const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
       const r = await a.evaluate((src) => new Promise((res) => {
         const before = { app: !!document.getElementById('app'), st: MC.stealth.state() };
         (new Function('return (' + src + ')'))()();
-        const sync = { app: !!document.getElementById('app'), rows: document.querySelectorAll('#app .bubble, #msgs .row').length, st: MC.stealth.state(), game: !document.getElementById('game').classList.contains('hidden') };
+        const pk = BS.test.peek();
+        const sync = { app: !!document.getElementById('app'), rows: document.querySelectorAll('#app .bubble, #msgs .row').length, st: MC.stealth.state(), game: !document.getElementById('game').classList.contains('hidden'), mid: !!(pk && pk.kind === 'cover' && pk.round >= 1 && document.querySelector('.g-play .g-body[data-game]')) };
         const frames = []; const f = (n) => { frames.push({ app: !!document.getElementById('app'), rows: document.querySelectorAll('#app .bubble, #msgs .row').length }); if (n < 12) requestAnimationFrame(() => f(n + 1)); else res({ before, sync, frames }); };
         requestAnimationFrame(() => f(0));
       }), fire.toString());
-      t(name + ': same task: chat gone, game is the state', r.before.app && !r.sync.app && r.sync.rows === 0 && r.sync.st === 'decoy' && r.sync.game, r);
+      t(name + ': same task: chat gone, a round of a game is on screen', r.before.app && !r.sync.app && r.sync.rows === 0 && r.sync.st === 'decoy' && r.sync.game && r.sync.mid, r);
+      await unhide();
+      t(name + ': coming back, the round is still running (not paused, not lost)', await a.evaluate(() => { const p = BS.test.peek(); return !!(p && p.kind === 'cover') && !document.querySelector('.g-dim'); }));
       t(name + ': none of the next 12 frames has chat painted', r.frames.every((x) => !x.app && x.rows === 0));
     }
     await unhide(); await leaveChat(a);
@@ -177,21 +238,54 @@ const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
     t('cold start: back on the game, no chat in the page, key not in memory', await a.evaluate(() => !document.getElementById('app') && !MC.core.keyReady() && MC.stealth.state() === 'decoy'));
     t('nothing on the device holds the code', await a.evaluate((c) => !Object.values({ ...localStorage }).concat(Object.values({ ...sessionStorage })).some((v) => String(v).includes(c)), CODE));
 
-    // ---------- device back button in the game ----------
+    // ---------- Back in the browser: one screen at a time ----------
     await wf(a, () => !document.getElementById('bs-splash'), 20000);
-    await click(a, '[data-act=settings]'); await sleep(300); await a.evaluate(() => history.back()); await sleep(450);
-    t('back button closes a dialog first', await a.evaluate(() => !document.querySelector('.g-dim') && BS.ui.screen() === 'home' && MC.stealth.state() === 'decoy'));
-    await a.evaluate(() => BS.ui.show('levels', 1)); await sleep(300); await a.evaluate(() => history.back()); await sleep(450);
-    t('back button on the level list goes home', await a.evaluate(() => BS.ui.screen() === 'home'), await a.evaluate(() => BS.ui.screen()));
-    await a.evaluate(() => { BS.store.set((s) => { s.intro = { fail: 1, stars: 1 }; }); BS.play.startLevel(1); return true; }); await sleep(500);
-    await click(a, '.g-card-screen'); await sleep(600); await a.evaluate(() => history.back()); await sleep(450);
-    t('back button during a level pauses it', await a.evaluate(() => /Game Paused/.test(document.getElementById('game').innerText)));
-    await click(a, '[data-act=leave]'); await sleep(450);
-    t('Main menu in the pause box leaves the level', await a.evaluate(() => !BS.play.active()));
+    const where = () => a.evaluate(() => ({ screen: BS.ui.screen(), top: [...document.querySelectorAll('.g-dim.on:not(.under) .g-dlg-h')].map((e) => e.textContent).join('|'), n: document.querySelectorAll('.g-dim.on').length, play: BS.play.active(), results: !!document.querySelector('[data-screen=results]'), toast: (document.querySelector('.g-toast') || {}).textContent || '', st: MC.stealth.state() }));
+    const back = async () => { await a.evaluate(() => history.back()); await sleep(450); return where(); };
+    await a.tap('[data-act=settings]'); await sleep(400);
+    let w = await back();
+    t('Back closes a dialog first', w.n === 0 && w.screen === 'home', w);
+    await a.tap('[data-act=settings]'); await sleep(350); await click(a, '[data-act=redeem]'); await sleep(450);
+    t('a Settings sub-screen covers Settings', (await where()).top === 'Redeem code' && (await where()).n === 2, await where());
+    w = await back();
+    t('Back on a sub-screen returns to Settings', w.top === 'Settings' && w.n === 1, w);
+    await click(a, '[data-act=account]'); await sleep(400);
+    t('Settings > Account shows the player name and "Log out"', await a.evaluate(() => { const d = document.querySelector('.g-dim.on:not(.under)'); return /Account/.test(d.innerText) && d.querySelector('[data-player]').textContent === 'bsa' && /Log out/.test(d.querySelector('[data-act=logout]').textContent); }), await where());
+    await a.screenshot({ path: path.join(OUT, 'a-account.png') });
+    await click(a, '[data-act=logout]'); await sleep(400);
+    w = await back();
+    t('Back on "Log out?" returns to Account, still signed in', w.top === 'Account' && await a.evaluate(() => BS.sync.signedIn()), w);
+    await back(); w = await back();
+    t('...then Settings, then Home', w.n === 0 && w.screen === 'home', w);
+    await a.evaluate(() => BS.ui.show('levels', 3)); await sleep(300); w = await back();
+    t('Back on the level list goes home', w.screen === 'home', w);
+    await a.evaluate(() => { BS.ui.show('levels', 3); BS.play.startLevel(3); return true; }); await sleep(450); w = await back();
+    t('Back on a level card goes to the level list', !w.play && w.screen === 'levels', w);
+    await a.evaluate(() => { BS.play.startLevel(3); return true; }); await sleep(450); await click(a, '.g-card-screen'); await sleep(600); w = await back();
+    t('Back during a mini-game goes to the level list (the app stays open)', !w.play && w.screen === 'levels' && w.st === 'decoy', w);
+    await a.evaluate(() => { BS.play.startLevel(3); return true; }); await sleep(450); await click(a, '.g-card-screen'); await sleep(600); await a.evaluate(() => BS.play.pause()); await sleep(400); w = await back();
+    t('Back on the pause box closes only the box', w.play && w.n === 0, w);
+    await back();
+    await a.evaluate(() => { BS.autoBot = { speed: 0 }; BS.play.last = null; BS.play.startLevel(3); return true; });
+    await wf(a, () => !!document.querySelector('[data-screen=results]'), 30000).catch(() => {}); await a.evaluate(() => { BS.autoBot = null; }); await sleep(500); w = await back();
+    t('Back on the results screen goes to the level list', !w.results && w.screen === 'levels', w);
+    await back(); w = await back();
+    t('Back on Home: only a toast, the app stays', w.screen === 'home' && w.toast === 'Press back again to exit' && w.st === 'decoy' && await a.evaluate(() => location.pathname.endsWith('index.html')), w);
+    await sleep(2400); w = await back();
+    t('after 2 seconds the next Back asks again', w.toast === 'Press back again to exit', w);
+    await a.screenshot({ path: path.join(OUT, 'a-exit-toast.png') });
+    await a.evaluate(() => { setTimeout(() => history.back(), 0); }); await sleep(1500);
+    t('a second Back within 2 seconds leaves', !/index\.html/.test(a.url()), a.url());
+    await boot(a); await wf(a, () => BS.sync.signedIn() && MC.S.running, 40000);
+    t('...and opening again: still signed in, on the game, chat closed', await a.evaluate(() => MC.stealth.state() === 'decoy' && !MC.core.keyReady() && !document.getElementById('app')));
+    // Back while the code is being checked must not open the chat afterwards
+    await openRedeem(a); await a.type('#rc-input', 'TestCode#202', { delay: 10 }); await a.type('#rc-input', '6'); await click(a, '[data-act=redeem-go]'); await sleep(40);
+    await a.evaluate(() => history.back()); await sleep(6000);
+    t('Back while "Checking": stays in the game, nothing opens later', (await state(a)) === 'decoy' && await a.evaluate(() => !document.querySelector('.g-dim') && !document.getElementById('app')?.offsetParent), await where());
 
     // ---------- challenge alert (wake-up) ----------
     await wf(a, () => BS.sync.signedIn() && MC.S.running, 40000).catch(() => {});
-    await b.evaluate(() => MC.stealth.hide('away')).catch(() => {});
+    await b.evaluate(() => { MC.stealth.hide('away'); BS.play.reset(); BS.ui.show('home'); }).catch(() => {});
     await a.evaluate(() => MC.ring.ring()).catch((e) => console.log('ring err', e.message));
     await wf(b, () => !!document.getElementById('ring-ov'), 15000).catch(() => {});
     const ov = await b.evaluate(() => { const o = document.getElementById('ring-ov'); return o ? { text: o.innerText, kiko: !!o.querySelector('.kiko-svg'), play: !!o.querySelector('.bs-al-play'), later: !!o.querySelector('.bs-al-later') } : null; });
@@ -208,6 +302,13 @@ const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
     t('1v1: a challenge is created for the other player', lv && lv.level === 1 && lv.seed.length === 12, lv);
     await b.evaluate(() => BS.ui.show('multi')); await b.waitForSelector('[data-act=vs-play]', { timeout: 15000 }).catch(() => {});
     t('1v1: the other player sees it as their turn', !!(await b.$('[data-act=vs-play]')));
+    // a waiting challenge is not touched by the disguise round
+    await redeem(b, CODE); await chat(b); await b.evaluate(() => { BS.autoBot = { speed: 0, onFail: () => 'abort' }; MC.stealth.hide('game'); });
+    await wf(b, () => !!document.querySelector('[data-screen=results]'), 30000).catch(() => {});
+    await b.evaluate(() => { BS.autoBot = null; BS.play.leaveResults && BS.play.leaveResults(); });
+    const open = await b.evaluate(async () => (await BS.sync.post('match/list', {})).matches[0]);
+    t('1v1: finishing a disguise round leaves the open challenge unplayed', !!open && !open.mine, open);
+    await b.evaluate(() => BS.ui.show('multi')); await b.waitForSelector('[data-act=vs-play]', { timeout: 15000 }).catch(() => {});
     await b.evaluate(() => { BS.store.set((s) => { s.intro = { fail: 1, stars: 1 }; }); BS.autoBot = { speed: 0 }; document.querySelector('[data-act=vs-play]').click(); });
     await wf(b, () => !!document.querySelector('[data-screen=results]'), 30000).catch(() => {});
     await sleep(1500);
@@ -224,8 +325,164 @@ const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
     const synced = await a.evaluate(() => true);
     t('progress sync runs without error', synced && await b.evaluate(() => (BS.store.get().stars[1] || 0) >= 1));
 
-    // ---------- new accounts closed (what production runs): a normal game message, never an error ----------
+    // ---------- desktop: the same button, same place ----------
+    const D = await phone('D'); const dk = D.p; await dk.setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0 Safari/537.36'); await dk.setViewport({ width: 1280, height: 800 });
+    await login(dk, 'bsa'); await redeem(dk, CODE); await chat(dk); await sleep(900);
+    await dk.evaluate(() => { if (!MC.S.current) MC.ui.openChat([...MC.S.users.keys()].find((k) => k !== MC.S.uid)); }); await sleep(600);
+    const dbtn = await dk.evaluate(() => { const b = document.getElementById('btn-game'), r = b.getBoundingClientRect(), hd = b.closest('.ch-head').getBoundingClientRect(); return { w: r.width, h: r.height, left: Math.round(r.left - hd.left), top: Math.round(r.top - hd.top), shown: getComputedStyle(b).display !== 'none' }; });
+    t('desktop: controller button top-left of the chat header, 44 px', dbtn.shown && dbtn.w >= 44 && dbtn.h >= 44 && dbtn.left < 30, dbtn);
+    await dk.screenshot({ path: path.join(OUT, 'd-chat.png') });
+    const hr = await dk.evaluate(() => { const r = document.querySelector('#chat .ch-head').getBoundingClientRect(); return { x: r.left + r.width * 0.5, y: r.top + r.height / 2 }; });
+    await dk.mouse.click(10 + (await dk.evaluate(() => document.getElementById('btn-game').getBoundingClientRect().left)), hr.y); await sleep(600);
+    t('desktop: one click -> mid-game', await dk.evaluate(() => MC.stealth.state() === 'decoy' && !document.getElementById('app') && BS.test.peek()?.kind === 'cover'));
+    await redeem(dk, CODE); await chat(dk); await sleep(700);
+    await dk.mouse.move(hr.x, hr.y); await dk.mouse.down(); await sleep(3500); await dk.mouse.up(); await sleep(300);
+    t('desktop: 3 second mouse hold -> mid-game', await dk.evaluate(() => MC.stealth.state() === 'decoy' && BS.test.peek()?.kind === 'cover'));
+    await redeem(dk, CODE); await chat(dk); await sleep(700);
+    await dk.mouse.click(hr.x + 5, hr.y + 200); await sleep(200);
+    await dk.goBack({ timeout: 3000 }).catch(() => {}); await sleep(700);
+    t('desktop: the real browser Back button in the chat -> mid-game, same page', await dk.evaluate(() => MC.stealth.state() === 'decoy' && BS.test.peek()?.kind === 'cover' && !document.getElementById('app')));
+    await dk.goBack({ timeout: 3000 }).catch(() => {}); await sleep(700);
+    t('desktop: browser Back again -> the level list', await dk.evaluate(() => !BS.play.active() && BS.ui.screen() === 'levels'));
+    await D.ctx.close();
+
+    // ---------- nothing is deleted any more: neither on the server nor on the phone ----------
+    const DB = require(path.join(ROOT, 'server', 'node_modules', 'better-sqlite3'));
+    const sql = (fn) => { const d = new DB(path.join(data, 'mychat.db')); try { return fn(d); } finally { d.close(); } };
+    sql((d) => d.prepare('UPDATE messages SET ts = ts - ?').run(40 * 86400000));
+    const nMsg = sql((d) => d.prepare('SELECT COUNT(*) c FROM messages').get().c);
+    await boot(a); await wf(a, () => BS.sync.signedIn() && MC.S.running, 40000);
+    await redeem(a, CODE); await chat(a); await sleep(700);
+    await a.evaluate(() => { MC.ui.openChat([...MC.S.users.keys()].find((k) => k !== MC.S.uid)); }); await sleep(900);
+    const shownMsgs = () => a.evaluate(() => ({ mem: MC.S.byId.size, rows: document.querySelectorAll('#msgs .row').length, text: document.getElementById('app').innerText }));
+    const m0 = await shownMsgs();
+    t('40-day-old messages are shown, and no line about disappearing', nMsg >= 2 && m0.mem === nMsg && m0.rows === nMsg && /hello from A/.test(m0.text) && !/disappear|3 days|safe on the server/i.test(m0.text), { nMsg, m0: { mem: m0.mem, rows: m0.rows } });
+    await a.evaluate(() => { const real = Date.now.bind(Date); window.__realNow = real; Date.now = () => real() + 5 * 86400000; MC.ui.chatChanged(); });
+    await sleep(12500);                                            // the old device timer ran every 10 s
+    const m1 = await shownMsgs();
+    t('days later on the same screen: still all there', m1.mem === nMsg && m1.rows === nMsg, { mem: m1.mem, rows: m1.rows });
+    await a.evaluate(() => { Date.now = window.__realNow; MC.stealth.hide('game'); });
+    await redeem(a, CODE); await chat(a); await sleep(700);
+    await a.evaluate(() => { MC.ui.openChat([...MC.S.users.keys()].find((k) => k !== MC.S.uid)); }); await sleep(700);
+    t('after going to the game and back: nothing was cleared from the phone', (await shownMsgs()).rows === nMsg && sql((d) => d.prepare('SELECT COUNT(*) c FROM messages').get().c) === nMsg);
+    const stored = await a.evaluate(async () => { const all = JSON.stringify([{ ...localStorage }, { ...sessionStorage }]); const dbs = (await indexedDB.databases()).map((x) => x.name); return { leak: /hello from A|reply from B/.test(all), dbs }; });
+    t('no readable message is stored on the device', !stored.leak, stored);
+    await leaveChat(a);
     await A.ctx.close(); await B.ctx.close();
+
+    // ---------- one sign-in per phone: browser restart, server restart, days later ----------
+    const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'bs7-profile-'));
+    const launch = () => puppeteer.launch({ executablePath: process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: 'new', userDataDir: profile, args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
+    async function appIn(br, shiftDays) {
+      const p = await br.newPage();
+      await p.emulate({ viewport: MOBILE, userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/124.0 Mobile Safari/537.36' });
+      await p.evaluateOnNewDocument((days) => { document.hasFocus = () => true; if (days) { const real = Date.now.bind(Date); Date.now = () => real() + days * 86400000; } }, shiftDays || 0);
+      p.on('pageerror', (e) => errs.push('P pageerror: ' + e.message));
+      await boot(p); return p;
+    }
+    let br = await launch(); let q = await appIn(br);
+    await login(q, 'bsa', true);
+    await br.close();
+    let gone0 = new Promise((r) => srv.once('exit', r)); srv.kill(); await gone0; srv = startApi({});
+    await health();
+    br = await launch(); q = await appIn(br, 3);
+    await wf(q, () => BS.sync.signedIn() && MC.S.running, 40000).catch(() => {});
+    t('browser restart + server restart + 3 days later: still signed in, no questions', await q.evaluate(() => BS.sync.signedIn() && MC.S.running && !document.querySelector('.g-dim')));
+    t('...but the chat is closed: no key until the code is typed', await q.evaluate(() => MC.stealth.state() === 'decoy' && !MC.core.keyReady() && !document.getElementById('app')));
+    await redeem(q, 'wrong-code-9'); await wf(q, () => /Invalid code/.test((document.querySelector('.g-dim.on .g-err') || {}).textContent || ''), 40000).catch(() => {});
+    t('...a wrong code is still refused', /Invalid code/.test(await errText(q)) && (await state(q)) === 'decoy');
+    await redeem(q, CODE); await chat(q);
+    t('...and the right code opens it', (await state(q)) === 'chat', await errText(q));
+    await leaveChat(q);
+    const tok = await q.evaluate(() => MC.api.token);
+    const authOf = async (token) => (await (await fetch(`http://127.0.0.1:${API_PORT}/api`, { method: 'POST', headers: { 'Content-Type': 'text/plain', Origin: `http://127.0.0.1:${WEB_PORT}` }, body: JSON.stringify({ action: 'users', token }) })).json());
+    t('(the session works before logging out)', (await authOf(tok)).ok === true);
+    await q.setOfflineMode(true); await q.evaluate(() => { MC.api.socket && MC.api.socket.io.engine.close(); }); await sleep(400);
+    await q.evaluate(() => { BS.play.reset(); BS.ui.closeAll(); BS.ui.show('home'); }); await sleep(300);
+    await click(q, '[data-act=settings]'); await sleep(350); await click(q, '[data-act=account]'); await sleep(350); await click(q, '[data-act=logout]'); await sleep(350); await click(q, '[data-act=so-yes]');
+    await wf(q, () => /needs the internet/.test((document.querySelector('.g-toast') || {}).textContent || ''), 30000).catch(() => {});
+    t('Log out without a connection: says so and stays signed in (nothing half-removed)', await q.evaluate((tk) => BS.sync.signedIn() && MC.api.token === tk && /needs the internet/.test((document.querySelector('.g-toast') || {}).textContent || ''), tok));
+    await q.setOfflineMode(false); await wf(q, () => MC.api.connected, 30000).catch(() => {});
+    await logOut(q);
+    t('Log out: signed out, on the game', await q.evaluate(() => !BS.sync.signedIn() && MC.stealth.state() === 'decoy'));
+    t('Log out: the session is revoked on the server', (await authOf(tok)).error === 'auth');
+    const left = await q.evaluate(async () => {
+      const read = () => new Promise((res) => { const r = indexedDB.open('mychat-day', 1); r.onupgradeneeded = () => r.result.createObjectStore('k'); r.onsuccess = () => { const g = r.result.transaction('k').objectStore('k').count(); g.onsuccess = () => { res(g.result); r.result.close(); }; }; r.onerror = () => res(-1); });
+      return { vault: await read(), stars: BS.store.totalStars(), keys: Object.keys(localStorage).filter((k) => k.startsWith('mychat.') && !/settings|mychat\.v4$/.test(k)) };     // v4 = version marker, set again at start
+    });
+    t('Log out: saved sign-in, progress copy and app data are gone from the device', left.vault === 0 && left.stars === 0 && left.keys.length === 0, left);
+    await br.close(); br = await launch(); q = await appIn(br);
+    await sleep(1500);
+    t('...and it stays logged out after another restart', await q.evaluate(() => !BS.sync.signedIn()));
+    await br.close();
+
+    // ---------- the Android app (shell mocked): hardware Back, Keystore storage, alerts setup, log out ----------
+    const NATIVE = () => {
+      const K = 'zz-mock-keystore';
+      document.hasFocus = () => true; window.__cov = []; window.__exits = 0;
+      const ok = (v) => () => Promise.resolve(v || {});
+      window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: {
+        App: { addListener: (n, f) => { if (n === 'backButton') window.__appBack = f; return { remove() {} }; }, exitApp: () => { window.__exits++; return Promise.resolve(); } },
+        GalaxyRing: {
+          coverOff: () => { window.__cov.push({ rows: document.querySelectorAll('#msgs .row').length, app: !!document.getElementById('app') }); return Promise.resolve(); },
+          getToken: ok({ token: 'mock-fcm-address-0123456789abcdef' }),
+          secureSet: (o) => { localStorage.setItem(K, o.value); return Promise.resolve(); }, secureGet: () => Promise.resolve({ value: localStorage.getItem(K) || '' }), secureClear: () => { localStorage.removeItem(K); return Promise.resolve(); },
+          forget: () => { sessionStorage.setItem('zz-forgot', '1'); localStorage.removeItem(K); return Promise.resolve(); },
+          checkSetup: ok({ notifications: false, fullScreen: true, battery: false, brand: 'realme', sdk: 34 }), getStarAlerts: ok({ on: true }), setStarAlerts: ok(), requestNotifications: ok({ granted: true }),
+          openFullScreenSettings: ok(), requestBatteryExemption: ok(), openAutoStartSettings: ok(), openAppSettings: ok(), stopRing: ok(), addListener: () => ({ remove() {} }),
+        } } };
+    };
+    const V = await phone('V'); const v1 = V.p; await v1.evaluateOnNewDocument(NATIVE);
+    await login(v1, 'bsb', true);
+    const vault = () => v1.evaluate(async () => {
+      const idb = await new Promise((res) => { const r = indexedDB.open('mychat-day', 1); r.onupgradeneeded = () => r.result.createObjectStore('k'); r.onsuccess = () => { const g = r.result.transaction('k').objectStore('k').get('s'); g.onsuccess = () => { res(!!g.result); r.result.close(); }; }; r.onerror = () => res(null); });
+      return { keystore: (localStorage.getItem('zz-mock-keystore') || '').includes(MC.api.token || '#'), idb };
+    });
+    let vt = await vault();
+    t('Android: the sign-in is kept in the Keystore plugin, not in web storage', vt.keystore && !vt.idb, vt);
+    const top = () => v1.evaluate(() => ({ screen: BS.ui.screen(), top: [...document.querySelectorAll('.g-dim.on:not(.under) .g-dlg-h')].map((e) => e.textContent).join('|'), n: document.querySelectorAll('.g-dim.on').length, play: BS.play.active(), exits: window.__exits, toast: (document.querySelector('.g-toast') || {}).textContent || '', st: MC.stealth.state() }));
+    const hw = async () => { await v1.evaluate(() => window.__appBack()); await sleep(450); return top(); };
+    await wf(v1, () => !!document.querySelector('.g-dim.on .g-dlg-h'), 8000).catch(() => {});
+    let x = await top();
+    t('Android: the challenge-alert setup box now really opens after signing in', x.top === 'Challenge alerts', x);
+    await v1.screenshot({ path: path.join(OUT, 'v-alert-setup.png') });
+    x = await hw();
+    t('Android Back closes it', x.n === 0 && x.exits === 0, x);
+    await v1.tap('[data-act=settings]'); await sleep(350); await click(v1, '[data-act=alerts]'); await sleep(500);
+    t('Android: Settings > Challenge alerts opens the setup', (await top()).top === 'Challenge alerts');
+    x = await hw(); t('...Back returns to Settings', x.top === 'Settings', x);
+    x = await hw(); t('...and Back again to Home', x.n === 0 && x.screen === 'home', x);
+    await v1.evaluate(() => { BS.store.set((s) => { s.intro = { fail: 1, stars: 1 }; }); BS.ui.show('levels', 1); BS.play.startLevel(1); return true; }); await sleep(450); await click(v1, '.g-card-screen'); await sleep(600);
+    x = await hw(); t('Android Back in a mini-game: level list', !x.play && x.screen === 'levels' && x.exits === 0, x);
+    x = await hw(); t('Android Back on the level list: Home', x.screen === 'home' && x.exits === 0, x);
+    x = await hw(); t('Android Back on Home: toast only', x.toast === 'Press back again to exit' && x.exits === 0, x);
+    x = await hw(); t('second Back within 2 s: the app exits', x.exits === 1, x);
+    await hw(); await sleep(2300); x = await hw();
+    t('more than 2 s apart: toast again, no exit', x.exits === 1 && x.toast === 'Press back again to exit', x);
+    t('Android: no browser history entries are added', await v1.evaluate(() => !(history.state && history.state.bsTop)));
+    await redeem(v1, CODE); await chat(v1); await sleep(700);
+    await v1.evaluate(() => { MC.ui.openChat([...MC.S.users.keys()].find((k) => k !== MC.S.uid)); }); await sleep(600);
+    x = await hw();
+    t('Android Back in the chat: gone at once, mid-game, app not closed', x.st === 'decoy' && x.exits === 1 && await v1.evaluate(() => !document.getElementById('app') && BS.test.peek()?.kind === 'cover'), x);
+    x = await hw(); t('Android Back again: level list', !x.play && x.screen === 'levels' && x.exits === 1, x);
+    await redeem(v1, CODE); await chat(v1); await sleep(700);
+    await v1.evaluate(() => { window.__cov.length = 0; window.__gxAway(); window.__gxBack(); }); await sleep(600);
+    const cv = await v1.evaluate(() => ({ cov: window.__cov, mid: BS.test.peek()?.kind === 'cover', app: !!document.getElementById('app') }));
+    t('Android: leave the app from the chat and return: mid-game; the cover only lifts without the chat', cv.mid && !cv.app && cv.cov.length >= 1 && cv.cov.every((c) => !c.app && c.rows === 0), cv);
+    await v1.reload({ waitUntil: 'domcontentloaded' }); await wf(v1, () => window.__bsBooted === true && !document.getElementById('bs-splash'), 40000); await wf(v1, () => BS.sync.signedIn() && MC.S.running, 40000);
+    t('Android: after an app restart still signed in (from the Keystore)', await v1.evaluate(() => !MC.core.keyReady() && MC.stealth.state() === 'decoy'));
+    await sleep(2200); await v1.evaluate(() => BS.ui.closeAll()); await sleep(300);
+    const vtok = await v1.evaluate(() => MC.api.token);
+    const pushRows = () => sql((d) => d.prepare("SELECT COUNT(*) c FROM fcm_tokens WHERE token='mock-fcm-address-0123456789abcdef'").get().c);
+    await wf(v1, () => true); await sleep(600);
+    const rowsBefore = pushRows();
+    await logOut(v1);
+    vt = await v1.evaluate(() => ({ forgot: sessionStorage.getItem('zz-forgot'), ks: localStorage.getItem('zz-mock-keystore'), si: BS.sync.signedIn() }));
+    t('Android Log out: keystore emptied, phone told to drop its alert address', vt.forgot === '1' && !vt.ks && !vt.si, vt);
+    t('Android Log out: session revoked and alert address removed on the server', rowsBefore === 1 && pushRows() === 0 && (await authOf(vtok)).error === 'auth', { rowsBefore, after: pushRows() });
+    await V.ctx.close();
+
+    // ---------- new accounts closed (what production runs): a normal game message, never an error ----------
     const gone = new Promise((r) => srv.once('exit', r)); srv.kill(); await gone;
     srv = startApi({ SIGNUP_ENABLED: 'false' });
     for (let i = 0; i < 60; i++) { try { if ((await fetch(`http://127.0.0.1:${API_PORT}/health`)).ok) break; } catch (e) { /* not up yet */ } await sleep(500); }

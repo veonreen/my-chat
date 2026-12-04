@@ -253,7 +253,10 @@ body.privacy #app, body.privacy #overlay-root, body.privacy .lightbox { filter: 
 
 .ch-head { height: calc(68px + var(--safe-t)); padding: var(--safe-t) 10px 0 6px; display: flex; align-items: center; gap: 4px; flex: none; z-index: 3; background: var(--head-bg); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); box-shadow: var(--head-line); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .ch-head .back { display: none; color: var(--ink); }
-.ch-note { flex: none; text-align: center; font-size: 11.5px; letter-spacing: .02em; color: var(--mute); padding: 5px 12px 4px; user-select: none; -webkit-user-select: none; }
+/* back to the game: top-left of the conversation, 44 px to tap, the game's orange round button */
+.ch-head .game-btn { width: 44px; height: 44px; }
+.ch-head .game-btn i { width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #FF5722; color: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .28); pointer-events: none; }
+.ch-head .game-btn i svg { width: 22px; height: 22px; }
 .ch-info { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; text-align: left; padding: 0 8px; height: 100%; }
 .ch-info .avatar { --sz: 42px; }
 .ch-text { min-width: 0; }
@@ -336,8 +339,6 @@ mark { background: var(--hl); color: inherit; border-radius: 3px; padding: 0 1px
 .rx span { font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; font-size: 14px; }
 .rx b { font-weight: 700; color: var(--mute); }
 .rx.mine { box-shadow: 0 0 0 1px var(--gold), 0 0 14px -2px var(--gold); }
-.row.vanish { animation: vanish .42s var(--ease) forwards; pointer-events: none; }
-@keyframes vanish { to { opacity: 0; transform: scale(.9) translateY(-6px); filter: blur(5px); } }
 .rx-pick { display: flex; gap: 2px; padding: 4px 6px 8px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
 .rx-pick button { width: 40px; height: 40px; border-radius: 50%; font-size: 23px; line-height: 1; font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; }
 .rx-pick button:hover { background: rgba(127, 120, 105, .14); transform: scale(1.18); }
@@ -587,8 +588,6 @@ mark { background: var(--hl); color: inherit; border-radius: 3px; padding: 0 1px
 ::-webkit-scrollbar-track { background: transparent; }
 
 /* ---------- v5 additions ---------- */
-.safe-pill { align-self: center; display: inline-flex; align-items: center; gap: 7px; margin: 6px 0 10px; padding: 7px 14px; border-radius: 16px; font: 600 12px var(--body); color: var(--mute2); background: var(--glass); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); box-shadow: var(--glass-ring); animation: popIn .5s var(--spring) both; user-select: none; }
-.safe-pill .ic { width: 14px; height: 14px; color: var(--gold); }
 .hold-ring { position: fixed; z-index: 5000; width: 64px; height: 64px; pointer-events: none; opacity: 0; transform: scale(.6); transition: opacity .2s, transform .4s var(--spring); filter: drop-shadow(0 6px 14px rgba(120, 60, 70, .4)); }
 .hold-ring.on { opacity: 1; transform: none; }
 .hold-ring svg { width: 100%; height: 100%; display: block; }
@@ -598,7 +597,7 @@ mark { background: var(--hl); color: inherit; border-radius: 3px; padding: 0 1px
 .hold-ring.on .arc { animation: ringFill 2.65s linear forwards; }
 @keyframes ringFill { to { stroke-dashoffset: 0; } }
 /* nothing in the private area can be selected or long-press-menu'd by accident while the 3 second press is the panic gesture */
-.ch-head, .sb-head, .rail, .msgs, .msgs-wrap, .row, .sep, .safe-pill { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+.ch-head, .sb-head, .rail, .msgs, .msgs-wrap, .row, .sep { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
 .text, .bubble .text { -webkit-touch-callout: none; }
 .shared-empty { align-self: stretch; margin-top: 10px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; padding: 18px 12px 10px; }
 .shared-empty .se-art svg { width: 132px; height: 96px; display: block; margin-bottom: 8px; }

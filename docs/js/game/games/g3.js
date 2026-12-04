@@ -35,13 +35,14 @@
         });
       };
       draw(0);
-      bag.after(2600, () => { cap.textContent = 'Tap the picture you memorized'; slot.replaceChildren(); bag.after(600, () => { phase = 'watch'; ctx.start(); next(); }); });
+      const intro = bag.after(2600, () => { cap.textContent = 'Tap the picture you memorized'; slot.replaceChildren(); bag.after(600, () => { phase = 'watch'; ctx.start(); next(); }); });
+      const ahead = (share) => { intro(); cap.textContent = 'Tap the picture you memorized'; phase = 'watch'; j = Math.max(-1, Math.floor((s.stream.length - 1) * share) - 1); ctx.start(); next(); };
       gx.tap(bag, box, () => {
         if (phase !== 'watch' || j < 0) return; phase = 'end';
         if (s.stream[j] === 0) { const ms = performance.now() - shownAt; ctx.right(slot.firstChild); ctx.time(ms, 1500); ctx.done(1, 'Your reaction: ' + (ms / 1000).toFixed(2) + ' s'); }
         else ctx.wrong(slot, 'That was a different picture');
       });
-      return { destroy() { bag.clear(); box.remove(); }, freeze() { phase = 'end'; }, async bot() { await gx.until(() => phase === 'watch' && j >= 0 && s.stream[j] === 0); gx.fire(box); } };
+      return { ahead, destroy() { bag.clear(); box.remove(); }, freeze() { phase = 'end'; }, async bot() { await gx.until(() => phase === 'watch' && j >= 0 && s.stream[j] === 0); gx.fire(box); } };
     },
   };
 
@@ -77,13 +78,18 @@
         place(); BS.audio.sfx('tick');
         bag.after(s.dur + 40, () => run(n + 1));
       };
-      bag.after(1100, () => { boxes[s.start].classList.remove('up'); bag.after(420, () => { donut.style.visibility = 'hidden'; run(0); }); });
+      const intro = bag.after(1100, () => { boxes[s.start].classList.remove('up'); bag.after(420, () => { donut.style.visibility = 'hidden'; run(0); }); });
+      const ahead = () => {
+        intro(); boxes[s.start].classList.remove('up'); donut.style.visibility = 'hidden';
+        s.swaps.forEach(([x, y]) => { const a = pos.indexOf(x), b = pos.indexOf(y), t = pos[a]; pos[a] = pos[b]; pos[b] = t; });
+        place(); phase = 'pick'; ctx.start();
+      };
       boxes.forEach((el, b) => gx.tap(bag, el, () => {
         if (phase !== 'pick') return; phase = 'end';
         reveal(b === s.start ? b : s.start);
         if (b === s.start) { ctx.right(null); ctx.done(); } else ctx.wrong(el, 'The donut was in another box');
       }));
-      return { destroy() { bag.clear(); wrap.remove(); }, freeze() { phase = 'end'; }, async bot() { await gx.until(() => phase === 'pick'); gx.fire(boxes[s.start]); } };
+      return { ahead, destroy() { bag.clear(); wrap.remove(); }, freeze() { phase = 'end'; }, async bot() { await gx.until(() => phase === 'pick'); gx.fire(boxes[s.start]); } };
     },
   };
 
@@ -100,13 +106,15 @@
       const g = gx.grid(ctx.body, 3, 3, 'g-bulbs', (c) => { c.innerHTML = bulbSvg; });
       const paint = () => g.cells.forEach((c, i) => c.classList.toggle('on', on[i]));
       paint(); gx.wave(ctx, g);
+      let used = 0;
+      const ahead = (share) => { used = gx.part(s.taps.length, share); s.taps.slice(0, used).forEach(flipAt); paint(); ctx.progress(on.filter(Boolean).length / 9); };
       g.cells.forEach((c, i) => gx.tap(bag, c, () => {
         if (locked) return;
         flipAt(i); paint(); BS.audio.sfx('dot', on[i] ? 4 : 1); BS.audio.haptic(8);
         ctx.progress(on.filter(Boolean).length / 9);
         if (on.every(Boolean)) { locked = true; ctx.right(null); ctx.done(); }
       }));
-      return { destroy() { bag.clear(); g.el.remove(); }, freeze() { locked = true; }, async bot() { for (const i of s.taps) { gx.fire(g.cells[i]); await gx.wait(10); } } };
+      return { ahead, destroy() { bag.clear(); g.el.remove(); }, freeze() { locked = true; }, async bot() { for (const i of s.taps.slice(used)) { gx.fire(g.cells[i]); await gx.wait(10); } } };
     },
   };
 
@@ -127,7 +135,8 @@
         else { locked = true; cellOf(order[k]).classList.add('ring'); ctx.wrong(c, 'That color was out of order'); }
       }));
       gx.wave(ctx, g);
-      return { destroy() { bag.clear(); g.el.remove(); }, freeze() { locked = true; }, async bot() { for (const v of order) { gx.fire(cellOf(v)); await gx.wait(5); } } };
+      const ahead = (share) => { const n = gx.part(order.length, share); for (; k < n; k++) { cellOf(order[k]).classList.add('gone'); ctx.right(null, true); } ctx.progress(k / 12); };
+      return { ahead, destroy() { bag.clear(); g.el.remove(); }, freeze() { locked = true; }, async bot() { for (const v of order) { gx.fire(cellOf(v)); await gx.wait(5); } } };
     },
   };
 
@@ -173,7 +182,8 @@
       };
       gx.tap(bag, ok, () => submit(hsv2rgb(hue % 360, sat, val)));
       paint();
-      return { destroy() { bag.clear(); box.remove(); }, freeze() { locked = true; }, async bot() { await gx.wait(20); submit(s.rgb); } };
+      const ahead = (share) => { hue = ctx.rng.int(360); sat = 0.35 + share * 0.5; val = 0.8 - share * 0.4; paint(); };
+      return { ahead, destroy() { bag.clear(); box.remove(); }, freeze() { locked = true; }, async bot() { await gx.wait(20); submit(s.rgb); } };
     },
   };
 })();

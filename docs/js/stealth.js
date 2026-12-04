@@ -2,8 +2,9 @@
  * The app opens on the game. The private chat is behind Settings > Redeem code (only when signed in): the code typed there is also the
  * end-to-end key (Argon2id in a worker, never sent, saved or logged; only a throw-away in-memory check exists for re-unlocking).
  *  - The private area (#app) is removed from the page whenever the game is showing, so no message exists in the DOM.
- *  - It hides again on: app switch, tab hidden, screen off, window blur, shake, or a 3 second press on the header / empty conversation
- *    background (a progress ring shows while pressing; touch screens use touch events, a mouse uses pointer events). */
+ *  - It hides again on: the controller button in the chat header, Back, app switch, tab hidden, screen off, window blur, shake, or a
+ *    3 second press on the header / empty conversation background (a progress ring shows while pressing).
+ *    Every one of these lands in the middle of a mini-game (BS.play.startMidway), as if it had been played all along. */
 (function () {
   const MC = window.MC;
   const { u } = MC;
@@ -19,12 +20,14 @@
   /** Light/Dark changed (or Auto crossed 6 AM / 7 PM) while the game is showing. */
   function themeChanged() { if (state === 'decoy' && BSx() && BSx().ui) BSx().ui.refresh(); }
 
-  function showGame(anim) {
+  function showGame(midway) {
     state = 'decoy';
     MC.showScreen('game');
     const g = $('game');
-    if (g) { g.classList.remove('leaving'); if (anim) { g.classList.remove('back-in'); void g.offsetWidth; g.classList.add('back-in'); } }
-    const B = BSx(); if (B && B.ui) { B.ui.refresh(); } if (B && B.audio) B.audio.music(true);
+    if (g) g.classList.remove('leaving');
+    const B = BSx();
+    if (B && B.ui) { if (midway && B.play && B.play.startMidway) B.play.startMidway(); else B.ui.refresh(); }      // same task: no frame in between
+    if (B && B.audio) B.audio.music(true);
     core.sendVis();
     coverOff();                                               // (Android app) the game is drawn: the native cover may go
   }
@@ -34,14 +37,15 @@
     if (!bound) bind();
     MC.ui.park();
     if (state === 'off') state = 'decoy';
-    if (!needsMotionPermission()) enableShake();
+    enableShake();                // listen at once: where motion needs a permission (iPhone) nothing arrives until it is given;
+                                  // Chrome also has that function now but delivers motion anyway, so waiting for it would kill shake
   }
   /** The code was right: the private area is built underneath, the game fades out, the chat fades in. */
   function reveal() {
     if (state !== 'decoy' || document.hidden) return;
     state = 'chat';
     const my = ++rid, g = $('game');
-    const B = BSx(); if (B) { if (B.play && B.play.abort) B.play.abort(); if (B.ui) B.ui.closeAll(); if (B.audio) B.audio.music(false); }
+    const B = BSx(); if (B) { if (B.play && B.play.reset) B.play.reset(); if (B.ui) B.ui.closeAll(); if (B.audio) B.audio.music(false); }
     MC.ui.start({ keepDecoy: true });
     core.sendVis();
     const finish = () => { if (my !== rid || state !== 'chat') return; if (g) g.classList.remove('leaving'); MC.showScreen('app'); };
@@ -55,8 +59,8 @@
     rid++;
     MC.ui.sleep();                               // synchronous: the private area is gone from the page first
     if (MC.fx) MC.fx.clear();
-    clearTimeout(holdTimer); cancelHold();
-    showGame(reason === 'panic' ? 'fade' : 'fade');
+    clearTimeout(holdTimer); cancelHold(); holdUntil = 0;
+    showGame(true);
   }
   function autoHide() {
     if (state !== 'chat') return;
@@ -93,15 +97,15 @@
 
   function unread() { /* nothing to show on the game: an unread count would give the chat away */ }
 
-  /** Settings > Redeem code. -> 'ok' | 'wrong' | 'offline' */
+  /** Settings > Redeem code. -> 'ok' | 'wrong' | 'offline'. `wanted()` is false when the person backed out while it was checking. */
   let redeeming = false;
-  async function redeem(code) {
+  async function redeem(code, wanted) {
     if (state !== 'decoy' || redeeming || !code) return 'wrong';
     if (!S.running) return 'offline';
     redeeming = true;
     try {
       const res = await core.tryUnlock(code);
-      if (res === 'ok') { await core.freshStart(); if (state === 'decoy') reveal(); return 'ok'; }
+      if (res === 'ok') { if (state === 'decoy' && (!wanted || wanted())) reveal(); return 'ok'; }
       return 'wrong';
     } catch (e) { return 'offline'; }
     finally { redeeming = false; }
@@ -144,7 +148,7 @@
   // A ring fills while pressing; moving more than a little, lifting, a second finger or the browser taking over cancels it.
   const HOLD_MS = 3000, RING_AFTER = 350, WOBBLE = 26;
   let hp = null, ringEl = null;
-  const inZone = (t) => !!(t && t.closest && (t.closest('.sb-head, .ch-head, .rail') || t.id === 'msgs' || t.id === 'msgs-wrap' || (t.classList && (t.classList.contains('row') || t.classList.contains('sep') || t.classList.contains('older') || t.classList.contains('safe-pill')))));
+  const inZone = (t) => !!(t && t.closest && (t.closest('.sb-head, .ch-head, .rail') || t.id === 'msgs' || t.id === 'msgs-wrap' || (t.classList && (t.classList.contains('row') || t.classList.contains('sep') || t.classList.contains('older')))));
   function ring() {
     if (ringEl) return ringEl;
     ringEl = document.createElement('div'); ringEl.className = 'hold-ring'; ringEl.setAttribute('aria-hidden', 'true');

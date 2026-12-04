@@ -46,7 +46,8 @@
         }, (dx) => { if (!locked && !el.dataset.gone) el.style.transform = dx ? 'translateX(' + dx + 'px)' : ''; });
       };
       for (let i = 0; i < 18; i++) add(false);          // more than fit: the list runs off the bottom edge
-      return { destroy() { bag.clear(); list.remove(); }, freeze() { locked = true; }, async bot() { while (!locked) { const el = [...list.children].find((x) => !x.dataset.gone); if (el) gx.fireSwipe(el, s.map[el.dataset.c]); await gx.wait(12); } } };
+      const ahead = (share) => { const n = gx.part(s.list.length, share); for (; done < n; done++) { list.firstElementChild.remove(); add(false); ctx.right(null, true); } ctx.progress(done / s.list.length); };
+      return { ahead, destroy() { bag.clear(); list.remove(); }, freeze() { locked = true; }, async bot() { while (!locked) { const el = [...list.children].find((x) => !x.dataset.gone); if (el) gx.fireSwipe(el, s.map[el.dataset.c]); await gx.wait(12); } } };
     },
   };
 
@@ -107,12 +108,13 @@
         if (!BS.autoBot) btns[i].animate([{ transform: 'scale(0)' }, { transform: 'scale(1.18)', offset: 0.6 }, { transform: 'scale(1)' }], { duration: 300 });
         bag.after(950, () => play(i + 1));
       };
-      bag.after(500, () => play(0));
+      const intro = bag.after(500, () => play(0));
+      const ahead = () => { intro(); btns.forEach((b) => { b.style.visibility = ''; }); phase = 'pick'; cap.textContent = 'Which was the ' + (s.low ? 'lowest' : 'highest') + ' sound?'; ctx.start(); };
       btns.forEach((b, i) => gx.tap(bag, b, () => {
         if (phase !== 'pick') return; phase = 'end';
         if (i + 1 === s.ans) { ctx.right(b); ctx.done(); } else { btns[s.ans - 1].classList.add('good'); ctx.wrong(b, 'The correct answer was: ' + s.ans); }
       }));
-      return { destroy() { bag.clear(); box.remove(); }, freeze() { phase = 'end'; }, async bot() { await gx.until(() => phase === 'pick'); gx.fire(btns[s.ans - 1]); } };
+      return { ahead, destroy() { bag.clear(); box.remove(); }, freeze() { phase = 'end'; }, async bot() { await gx.until(() => phase === 'pick'); gx.fire(btns[s.ans - 1]); } };
     },
   };
 
@@ -146,7 +148,8 @@
         else { locked = true; at.forEach((k) => g.cells[k].classList.add('found')); ctx.wrong(c, 'That face was not sad'); }
       }));
       gx.wave(ctx, g);
-      return { destroy() { bag.clear(); g.el.remove(); }, freeze() { locked = true; }, async bot() { for (const i of at) { gx.fire(g.cells[i]); await gx.wait(5); } } };
+      const ahead = (share) => { [...at].slice(0, gx.part(at.size, share)).forEach((i) => { g.cells[i].classList.add('found'); found++; ctx.right(null, true); }); ctx.progress(found / at.size); };
+      return { ahead, destroy() { bag.clear(); g.el.remove(); }, freeze() { locked = true; }, async bot() { for (const i of at) { gx.fire(g.cells[i]); await gx.wait(5); } } };
     },
   };
 })();

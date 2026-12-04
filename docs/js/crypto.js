@@ -111,34 +111,57 @@
     try { return (await decStr(key, kc, 'kc')) === KC_TEXT; } catch (e) { return false; }
   }
 
-  // ---------- day session: the login lasts until midnight (IST) and is kept on this device, encrypted ----------
-  // The token is sealed with an AES key that was generated here and can never be exported (non-extractable, kept in IndexedDB),
-  // so copying the stored bytes elsewhere reveals nothing. It does NOT hold the unlock code: that is typed again after every
-  // reload, so the chat itself stays closed even if somebody opens the app on an unlocked phone.
-  const DAY_DB = 'mychat-day';
+  // ---------- the sign-in kept on this device ----------
+  // One sign-in per phone: the session token stays until Log out (or until the server revokes it). It does NOT hold the unlock code:
+  // that is typed again after every reload, so the chat itself stays closed even if somebody opens the app on an unlocked phone.
+  //  - Android app: sealed by a key inside the Android Keystore (native plugin, SecureStore.java).
+  //  - Web: sealed with an AES key generated here that can never be exported (non-extractable, kept in IndexedDB), so copying the
+  //    stored bytes elsewhere reveals nothing.
+  const DAY_DB = 'mychat-day';                           // (name kept from 7.1 so a saved sign-in carries over)
   const dbOpen = () => new Promise((res, rej) => { const r = indexedDB.open(DAY_DB, 1); r.onupgradeneeded = () => r.result.createObjectStore('k'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
   async function dbRun(mode, fn) {
     const db = await dbOpen();
     try { return await new Promise((res, rej) => { const tx = db.transaction('k', mode); const out = fn(tx.objectStore('k')); tx.oncomplete = () => res(out && out.result); tx.onerror = tx.onabort = () => rej(tx.error); }); }
     finally { db.close(); }
   }
-  async function saveSession(obj) {
+  const vault = () => {                                  // the Android Keystore, when this is the app (and the app is new enough)
+    const p = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.GalaxyRing;
+    return p && typeof p.secureSet === 'function' && typeof p.secureGet === 'function' && typeof p.secureClear === 'function' ? p : null;
+  };
+  const webClear = async () => { try { await dbRun('readwrite', (s) => s.clear()); } catch (e) { /* ignore */ } };
+  async function webSave(obj) {
     try {
       let key = await dbRun('readonly', (s) => s.get('wk'));
       if (!key) { key = await subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']); await dbRun('readwrite', (s) => s.put(key, 'wk')); }
       const ct = await encBytes(key, enc.encode(JSON.stringify(obj)), 'day');
       await dbRun('readwrite', (s) => s.put(ct, 's'));
       return true;
-    } catch (e) { return false; }                 // no IndexedDB (private window): the app simply asks for the login each time
+    } catch (e) { return false; }                 // no IndexedDB (private window): the app simply asks for the sign-in each time
   }
-  async function loadSession() {
+  async function webLoad() {
     try {
       const key = await dbRun('readonly', (s) => s.get('wk')), ct = await dbRun('readonly', (s) => s.get('s'));
       if (!key || !ct) return null;
       return JSON.parse(dec.decode(await decBytes(key, ct, 'day')));
     } catch (e) { return null; }
   }
-  async function clearSession() { try { await dbRun('readwrite', (s) => s.clear()); } catch (e) { /* ignore */ } }
+  async function saveSession(obj) {
+    const v = vault();
+    if (v) { try { await v.secureSet({ value: JSON.stringify(obj) }); await webClear(); return true; } catch (e) { /* keystore trouble: keep it the web way */ } }
+    return webSave(obj);
+  }
+  async function loadSession() {
+    const v = vault();
+    if (v) { try { const r = await v.secureGet(); if (r && r.value) return JSON.parse(r.value); } catch (e) { /* fall back */ } }
+    const rec = await webLoad();
+    if (rec && v) await saveSession(rec);              // saved by an older version: move it into the Keystore
+    return rec;
+  }
+  async function clearSession() {
+    const v = vault();
+    if (v) { try { await v.secureClear(); } catch (e) { /* ignore */ } }
+    await webClear();
+  }
 
   /** Logout: remove everything this app stored on the device (only 'mychat.*' keys: github.io is shared with other projects). */
   async function wipeLocal() {
@@ -150,8 +173,8 @@
       await new Promise((res) => { const r = indexedDB.deleteDatabase('mychat'); r.onsuccess = r.onerror = r.onblocked = () => res(); setTimeout(res, 1500); });
     } catch (e) { /* ignore */ }
     try {
-      const reg = await navigator.serviceWorker.ready;
-      (await reg.getNotifications()).forEach((n) => n.close());
+      const reg = await Promise.race([navigator.serviceWorker.ready, new Promise((r) => setTimeout(r, 1500))]);
+      if (reg) (await reg.getNotifications()).forEach((n) => n.close());
     } catch (e) { /* ignore */ }
     try { if (navigator.clearAppBadge) navigator.clearAppBadge(); } catch (e) { /* ignore */ }
   }

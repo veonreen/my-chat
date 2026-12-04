@@ -28,6 +28,31 @@
   const bestLevel = () => store.cleared() + 1;
   P.startLevel = (n) => begin(levelSession(n));
   P.startDaily = () => begin(dailySession());
+  /** Drop whatever is on screen at once, without asking and without saving anything. */
+  P.reset = function () {
+    if (cur) {
+      const s = cur, c = s.c;
+      s.dropped = true; s.aborted = true;
+      if (c.cancel) c.cancel({ aborted: true });
+      if (c.card) c.card.cancel();
+      teardown(c);
+    }
+    if (P.leaveResults) P.leaveResults();
+  };
+  /** The way out of the private area (stealth.js): the "Continue" level, already in round 2 or 3 with the clock running and part of
+   *  it done, as if somebody had been playing all along. A "cover" session saves NOTHING: no stars, Brains, streak or match, no loss. */
+  P.startMidway = function () {
+    try {
+      P.reset();
+      BS.ui.closeAll();
+      const n = BS.ui.continueLevel();
+      const s = levelSession(n, 'x:' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), 'cover');
+      s.from = Math.min(s.rounds.length - 1, 1 + (Math.random() < 0.5 ? 0 : 1));
+      s.midway = { time: 0.16 + Math.random() * 0.14, done: 0.3 + Math.random() * 0.25 };
+      BS.ui.show('levels', n);                // what Back leads to
+      begin(s);
+    } catch (e) { console.error(e); BS.ui.show('home'); }
+  };
   P.startMatch = (n, seed, onDone) => { const s = levelSession(n, 'm:' + seed, 'match'); s.onDone = onDone; s.title = 'LEVEL ' + n; begin(s); };
   P.abort = () => { if (cur && cur.abort) cur.abort(); };
 
@@ -71,12 +96,14 @@
     BS.ui.arm();
     try {
       const out = await runSession(session, c);
+      if (session.dropped) return;                  // P.reset() has already cleared it away
       if (session.restartAll) { teardown(c); return begin(session.kind === 'daily' ? dailySession() : Object.assign(levelSession(session.n, session.salt, session.kind), { onDone: session.onDone })); }
-      if (out && out.aborted) { teardown(c); BS.ui.show(session.kind === 'match' ? 'multi' : 'levels', session.n); return; }
+      if (out && out.aborted) { teardown(c); BS.ui.show(parentOf(session), session.n); return; }
       c.view.remove(); cur = null;
       showResults(session, out);
-    } catch (e) { console.error(e); teardown(c); BS.ui.show('home'); }
+    } catch (e) { if (session.dropped) return; console.error(e); teardown(c); BS.ui.show('home'); }
   }
+  const parentOf = (s) => (s.kind === 'match' ? 'multi' : s.kind === 'daily' ? 'home' : 'levels');       // one screen back
   function teardown(c) {
     if (c.ctl) { try { c.ctl.destroy(); } catch (e) { /* ignore */ } c.ctl = null; }
     cancelAnimationFrame(c.raf); c.view.remove(); cur = null; pausedN = 0;
@@ -98,14 +125,21 @@
     c.pauseDlg = dlg;
     return true;
   };
-  document.addEventListener('visibilitychange', () => { if (document.hidden && cur && !BS.autoBot) P.pause(); });
-  /** Back button while a level is on screen. */
-  P.back = function () { if (!cur) return false; if (cur.c.card) { cur.abort(); if (cur.c.card) cur.c.card.cancel(); return true; } P.pause(); return true; };
+  document.addEventListener('visibilitychange', () => { if (document.hidden && cur && cur.kind !== 'cover' && !BS.autoBot) P.pause(); });
+  /** Back button while a level is on screen: one screen back, to the level list (daily: home, 1v1: multiplayer). An open dialog
+   *  (the pause box too) has already been closed by BS.ui.back before this is reached. */
+  P.back = function () {
+    if (!cur) return false;
+    const s = cur;
+    s.abort(); if (s.c.card) s.c.card.cancel();
+    return true;
+  };
 
   // ---------- the round card ----------
   const PRAISE = ['CONGRATS!', 'You are good!', 'Nice one!', 'Keep going!'];
   function card(session, c, i, spec, note) {
     return new Promise((res) => {
+      if (session.aborted) { res(false); return; }
       if (BS.autoBot) { res(true); return; }
       const rd = session.rounds[i];
       const title = i === 0 ? session.title : PRAISE[(i - 1) % PRAISE.length];
@@ -138,18 +172,20 @@
 
   async function runSession(session, c) {
     const results = [], sum = { helps: 0, fails: 0, perfect: false };
-    let i = 0, note = '';
+    let i = 0, note = '', mid = session.midway || null;
+    if (mid) for (i = 0; i < session.from; i++) { const ms = Math.round(planOf(session.rounds[i]).limit * 1000); results[i] = { ok: true, right: 1, wrong: 0, ms: ms * 0.5, limitMs: ms }; }
     while (i < session.rounds.length) {
       const rd = session.rounds[i], spec = planOf(rd);
-      const go = await card(session, c, i, spec, note);
+      const go = mid ? true : await card(session, c, i, spec, note);     // dropped into a round: no card, no waiting
       if (!go || session.aborted) return { aborted: true };
       note = '';
-      const r = await playRound(session, i, c, spec);
+      const from = mid; mid = null;
+      const r = await playRound(session, i, c, spec, from);
       if (r.aborted || session.aborted) return { aborted: true };
       if (r.ok) {
         results[i] = r; i++; note = r.note || '';
         if (session.kind === 'daily') BS.progress.dailyRound(session);
-        await wait(430); c.stage.replaceChildren(); continue;
+        await wait(430); if (session.aborted) return { aborted: true }; c.stage.replaceChildren(); continue;
       }
       sum.fails++;
       const choice = await failScreen(session, r, c, i, spec);
@@ -165,7 +201,7 @@
   }
 
   // ---------- one round ----------
-  function playRound(session, idx, c, spec) {
+  function playRound(session, idx, c, spec, mid) {
     return new Promise((resolve) => {
       const rd = session.rounds[idx], G = BS.games[rd.game];
       const body = h('div', { class: 'g-body' + (spec.bg === 'bubbles' ? ' bubbles' : ''), 'data-game': rd.game });
@@ -192,7 +228,7 @@
         if (frac >= 1 && !BS.autoBot) { A().sfx('fail'); A().haptic([30, 40]); lose('Time is up! Try to be faster', null, 450); }
       };
       const ctx = {
-        body, spec, title: session.title, d: rd.d, round: idx, rounds: rd.of, rng: E.rng(rd.seed), preview: false,
+        body, spec, title: session.title, d: rd.d, round: idx, rounds: rd.of, rng: E.rng(rd.seed), preview: false, mid: !!mid,
         t: (ms) => (BS.autoBot ? ms * 0.08 : ms),
         start: () => { if (!started) { started = true; last = performance.now(); } },
         paused: () => pausedN > 0 || (document.hidden && !BS.autoBot),
@@ -205,7 +241,12 @@
       };
       try { ctl = G.mount(ctx); } catch (e) { console.error(e); end({ aborted: true }); return; }
       c.ctl = ctl;
-      if (!G.manualStart) ctx.start();
+      session.at = () => ({ round: idx, time: elapsed / limitMs, right: R.right, progress: R.progress, started });
+      if (mid) {                                     // part of the round is already behind us, and the clock is running
+        elapsed = limitMs * mid.time; c.timer.style.transform = 'scaleX(' + mid.time.toFixed(4) + ')';
+        try { if (ctl.ahead) ctl.ahead(mid.done); } catch (e) { console.error(e); }
+      }
+      if (!G.manualStart || mid) ctx.start();
       last = performance.now(); c.raf = requestAnimationFrame(frame);
       if (BS.autoBot && ctl && ctl.bot) setTimeout(() => { if (!over) Promise.resolve(ctl.bot(BS.autoBot)).catch((e) => console.error(e)); }, 30);
     }).then((r) => { if (c.ctl) { try { c.ctl.destroy(); } catch (e) { /* ignore */ } c.ctl = null; } keepStill(c, r); return r; });
@@ -256,7 +297,7 @@
       c.card = { cancel: () => pick('abort') };
       A().sfx('fail');
       if (!BS.reduced()) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220 });
-      BS.ui.tutorial('fail', 'This starts the level again from round 1. To finish a level you need to pass all of its rounds.', () => el.querySelector('[data-act=restart]'));
+      if (session.kind !== 'cover') BS.ui.tutorial('fail', 'This starts the level again from round 1. To finish a level you need to pass all of its rounds.', () => el.querySelector('[data-act=restart]'));
     });
   }
 
@@ -312,6 +353,9 @@
     if (daily) {
       const okN = out.results.filter((r) => r.ok).length;
       res = { daily: true, okN, total: session.rounds.length, stars: okN, newStars: 0 };
+    } else if (session.kind === 'cover') {                        // looks like any results screen; nothing is written anywhere
+      const score = E.levelScore(out.results, out.helps), stars = E.starsFor(score);
+      res = { score, stars, prev: stars, newStars: 0, xpGain: 0, chest: 0, unlocked: [], cover: true };
     } else if (match) {
       const score = E.levelScore(out.results, out.helps), ms = Math.max(2600, out.results.reduce((a, r) => a + (r.ms || 0), 0));
       res = { score, stars: E.starsFor(score), match: true, ms, newStars: 0 };
@@ -365,7 +409,7 @@
       fill(k); await BS.sleep(260);
     }
     if (el.isConnected && res.stars >= 3) confetti(el);
-    if (el.isConnected && !daily && !match) BS.ui.tutorial('stars', 'You win up to five stars on every level. Each new star also gives you one Brain.', () => el.querySelector('.g-gain'));
+    if (el.isConnected && !daily && !match && !res.cover) BS.ui.tutorial('stars', 'You win up to five stars on every level. Each new star also gives you one Brain.', () => el.querySelector('.g-gain'));
   }
 
   /** The ring of orange and black dots when a star lands. */
@@ -400,6 +444,8 @@
 
   // ---------- test hook: a bot plays a level with the games' own solvers ----------
   BS.test = {
+    /** What is being played right now (null: nothing). */
+    peek: () => (cur ? Object.assign({ kind: cur.kind, n: cur.n, rounds: cur.rounds.length, game: cur.rounds[0].game, card: !!cur.c.card }, cur.at ? cur.at() : {}) : null),
     /** Plays level n to the results screen. opts: { speed } */
     async runLevel(n, opts) {
       BS.autoBot = Object.assign({ speed: 0 }, opts || {}); P.last = null;

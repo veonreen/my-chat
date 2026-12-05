@@ -8,6 +8,8 @@
 - [x] Tests: RampPlanTest 3/3; bs7.cjs 143/143; tools/android-test/alert.cjs on an Android 16 emulator: 40 pass, 4 fail. The 4 come from the test script (banner prints "PLAY", script looked for "Play"; the still-ringing alert then spoiled the next timeout check; that timeout check passed in the run before). Script corrected but NOT re-run: the emulator was stopped for low PC memory
 - [ ] Not verified anywhere: "Play" button on the banner (phone in use) on the 7.2.1 APK; realme/OnePlus screens; real Google push; real loudness
 - Server unchanged: no server deploy. APK release/BrainSkillz-7.2.1.apk (7210 / 7.2.1, signer 0b5afc5e...)
+- [x] Secret scan clean; committed LOCALLY on brainskillz-v721 (2caa92c)
+- [ ] WEB NOT PUBLISHED: the push to GitHub / main was blocked by the permission check (2026-12-05). Live web is still 7.2.0. NEXT: with the owner's OK, `git push -u origin brainskillz-v721` and `git push origin brainskillz-v721:main` (fast-forward, no force). The APK's native fixes work with the live 7.2.0 web; the checklist screen and the lock-screen test button need the web push.
 - Test emulator (installed 2026-12-04): D:\Android\emulator, system image android-36 default, AVD D:\Android\avd\bs36
 
 ---

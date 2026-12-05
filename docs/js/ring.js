@@ -167,20 +167,65 @@
   api.on('ringstop', (d) => { if (cur && d && d.id === cur.id) dismiss(); });
   api.on('ringstate', (d) => { if (!d || !LABEL[d.state]) return; if (d.id !== curRing && d.state === 'ringing') curRing = d.id; if (d.id === curRing) setStatus(LABEL[d.state], d.state); });
 
-  // ================= Android setup wizard =================
-  const BRAND_GUIDE = {
-    realme: 'Settings → Apps → App management → BrainSkillz → Battery usage: allow background activity and allow auto-launch.',
-    oppo: 'Settings → Apps → App management → BrainSkillz → Battery usage: allow background activity and allow auto-launch.',
-    oneplus: 'Settings → Apps → App management → BrainSkillz → Battery usage: choose "Allow background activity". Also lock the app in Recents (tap the app card, then the lock).',
-    xiaomi: 'Settings → Apps → Manage apps → BrainSkillz: turn on Autostart and set Battery saver to "No restrictions".',
-    vivo: 'Settings → Battery → Background power consumption → BrainSkillz: allow. Also enable Autostart.',
-    samsung: 'Settings → Battery → Background usage limits: remove BrainSkillz from "Sleeping apps" and "Deep sleeping apps".',
-    other: 'Open the phone’s battery or app settings and allow BrainSkillz to run in the background and start by itself.',
+  // ================= Android: status checklist + setup steps =================
+  // Phone makers keep their own switches that no app can read: those are shown as steps with an "Open" button.
+  const COLOR_STEPS = (batt) => [
+    ['auto', 'Auto-launch', 'In the list, switch BrainSkillz on. If the app page opens instead: Battery usage → allow auto launch.', 'openAutoStartSettings'],
+    ['batt', 'Battery: Unrestricted', batt, 'openAppSettings'],
+    ['lock', 'Lock screen and pop-ups', 'Here switch on Lock screen and Banner. Then in App info → Permissions allow “Display on lock screen” / pop-up windows, if your phone lists them.', 'openChannelSettings'],
+  ];
+  const BRAND_STEPS = {
+    realme: COLOR_STEPS('App info → Battery usage → switch on “Allow background activity”.'),
+    oppo: COLOR_STEPS('App info → Battery usage → switch on “Allow background activity”.'),
+    oneplus: COLOR_STEPS('App info → Battery → “Unrestricted” (or Allow background activity). Also lock the app in Recents (app card → lock).'),
+    xiaomi: [['auto', 'Autostart', 'Switch BrainSkillz on.', 'openAutoStartSettings'], ['batt', 'Battery saver', 'App info → Battery saver → “No restrictions”.', 'openAppSettings'], ['lock', 'Lock screen and pop-ups', 'App info → Other permissions → “Show on Lock screen” and “Display pop-up windows while running in the background”.', 'openAppSettings']],
+    vivo: [['auto', 'Autostart', 'Switch BrainSkillz on.', 'openAutoStartSettings'], ['batt', 'Background power', 'Settings → Battery → Background power consumption → BrainSkillz: allow.', 'openAppSettings'], ['lock', 'Lock screen and pop-ups', 'Notification settings: switch on Lock screen and Banner.', 'openChannelSettings']],
+    samsung: [['batt', 'Never sleeping', 'Settings → Battery → Background usage limits: remove BrainSkillz from “Sleeping apps” and “Deep sleeping apps”.', 'openAppSettings'], ['lock', 'Lock screen', 'Notification settings: show on the lock screen.', 'openChannelSettings']],
+    other: [['auto', 'Background and auto-start', 'Allow BrainSkillz to run in the background and start by itself.', 'openAutoStartSettings']],
   };
-  const guideFor = (brand) => BRAND_GUIDE[brand] || BRAND_GUIDE.other;
+  const stepsFor = (brand) => BRAND_STEPS[brand] || BRAND_STEPS.other;
   let setupSt = null, setupSheet = null;
   async function readSetup() { try { setupSt = await nat('checkSetup'); } catch (e) { setupSt = null; } return setupSt; }
   const allGood = (s) => !!s && s.notifications && s.fullScreen && s.battery;
+  /** Opens a phone screen; an older app that lacks it says so. */
+  async function openPhone(name) {
+    try { await nat(name); } catch (e) { const B = window.BS; if (B && B.toast) B.toast('Install the newest BrainSkillz app to open this.'); }
+  }
+  async function fixNotifications(s) {
+    if (s.allowed === true) return openPhone('openChannelSettings');                     // allowed, but the alert channel was turned down
+    try { const r = await nat('requestNotifications'); if (r && !r.granted) await openPhone('openAppSettings'); } catch (e) { /* ignore */ }
+  }
+  /** What the phone reports -> the rows of the checklist. */
+  function checks(s) {
+    const list = [
+      { key: 'notif', label: 'Notifications', ok: !!s.notifications, note: s.notifications ? '' : (s.allowed ? '“Challenge alerts” is switched off or set too low.' : 'The alert cannot appear without them.'), fix: () => fixNotifications(s) },
+      { key: 'full', label: 'Full-screen allowed', ok: !!s.fullScreen, note: s.fullScreen ? '' : 'Without it only a small banner shows on the lock screen.', fix: () => openPhone('openFullScreenSettings') },
+      { key: 'battery', label: 'Battery unrestricted', ok: !!s.battery, note: s.battery ? '' : 'The phone may put the app to sleep and miss the alert.', fix: async () => { try { await nat('requestBatteryExemption'); } catch (e) { /* ignore */ } } },
+    ];
+    if (s.alarmMax > 0) {
+      const pct = Math.round((100 * s.alarmVolume) / s.alarmMax);
+      list.push({ key: 'volume', label: 'Alarm volume: ' + pct + '%', ok: pct >= 30, note: 'The alert starts here (at least 30%), climbs to 100% in 20 s, then puts it back.', fix: () => openPhone('openSoundSettings') });
+    }
+    if (typeof s.overlay === 'boolean') list.push({ key: 'overlay', label: 'Pop-up over other apps', ok: s.overlay, note: 'Optional: fills the screen even while you are using the phone. Greyed out? App info → ⋮ → Allow restricted settings.', fix: () => openPhone('openOverlaySettings') });
+    if (typeof s.dnd === 'boolean') list.push({ key: 'dnd', label: 'Do Not Disturb access', ok: s.dnd, note: 'Optional: for a strict Do Not Disturb that also silences alarms.', fix: () => openPhone('openDndSettings') });
+    return list;
+  }
+  function checkRows(s, after) {
+    if (!s) return [h('div', { class: 'rchk' }, h('div', { class: 'rchk-t' }, h('small', {}, 'The phone did not answer. Close this and try again.')))];
+    return checks(s).map((c) => h('div', { class: 'rchk', 'data-check': c.key, 'data-ok': c.ok ? '1' : '0' },
+      h('span', { class: 'rchk-m', 'aria-label': c.ok ? 'OK' : 'Needs fixing' }, c.ok ? '✓' : '✗'),
+      h('div', { class: 'rchk-t' }, h('b', {}, c.label), c.note ? h('small', {}, c.note) : null),
+      c.ok ? null : h('button', { class: 'rchk-fix', type: 'button', 'data-act': 'fix-' + c.key, onclick: async () => { await c.fix(); await readSetup(); if (after) after(); } }, 'Fix')));
+  }
+  /** "Test challenge alert": goes through the server like a real one. Missing full-screen permission is dealt with first. */
+  async function testAlert() {
+    if (isNative) {
+      const s = await readSetup();
+      if (s && !s.fullScreen) { toast('Allow full-screen alerts first, then test again.'); await openPhone('openFullScreenSettings'); return false; }
+    }
+    try { await ring(true); return true; } catch (e) { return false; }                       // ring() already said what went wrong
+  }
+  const toast = (text) => { if (MC.stealth && MC.stealth.isChat()) u.toast(text); else if (window.BS && window.BS.toast) window.BS.toast(text); };
   async function openSetup() {
     const B = window.BS;
     if (!isNative) { if (B && B.toast) B.toast('This is set up in the Android app.'); return; }
@@ -190,40 +235,49 @@
     const onVis = async () => { if (!document.hidden && setupSheet && !setupSheet.closed) { await readSetup(); draw(); } };
     setupSheet = B.ui.dialog({ title: 'Challenge alerts', kind: 'deep', body: [], onClose: () => { document.removeEventListener('visibilitychange', onVis); } });
     document.addEventListener('visibilitychange', onVis);
-    const step = (n, title, sub, ok, label, fn) => B.h(ok ? 'div' : 'button', { class: 'g-row' + (ok ? ' flat' : ''), type: ok ? null : 'button', 'data-act': 'setup-' + n, onclick: ok ? null : fn },
-      B.h('b', {}, n + '. ' + title + (ok ? ' (done)' : ' \u2014 ' + label)), B.h('small', {}, sub));
     const wide = (label, act, fn) => B.h('button', { class: 'g-ob g-dok wide', type: 'button', 'data-act': act, onclick: fn }, label);
     function draw() {
-      const s = setupSt || {};
-      setupSheet.body.replaceChildren(B.h('div', { class: 'g-rows' },
-        B.h('div', { class: 'g-row flat' }, B.h('small', {}, 'So a challenge alert can reach this phone, even when it is locked or asleep. Do each step once.')),
-        step(1, 'Notifications', 'Lets the alerts appear.', !!s.notifications, 'Allow', async () => { try { await nat('requestNotifications'); } catch (e) { /* ignore */ } await readSetup(); draw(); }),
-        step(2, 'Full-screen alerts', 'Lets the alert open over the lock screen (Android 14+).', !!s.fullScreen, 'Open', async () => { try { await nat('openFullScreenSettings'); } catch (e) { /* ignore */ } }),
-        step(3, 'Battery: no limits', 'Stops the phone from putting the app to sleep.', !!s.battery, 'Allow', async () => { try { await nat('requestBatteryExemption'); } catch (e) { /* ignore */ } await readSetup(); draw(); }),
-        step(4, 'Auto-start', guideFor(s.brand), false, 'Open', async () => { try { await nat('openAutoStartSettings'); } catch (e) { /* ignore */ } }),
-        B.h('div', { class: 'g-row flat' }, B.h('small', {}, 'Keep the phone\u2019s alarm volume up: the alert sounds on the alarm volume, even in silent mode.'))),
-        wide('Test challenge alert', 'setup-test', async () => { try { await ring(true); B.toast('Test alert on its way.'); } catch (e) { /* toast shown */ } }),
-        wide(allGood(s) ? 'Done' : 'Later', 'setup-done', () => { MC.LS.set('mychat.ringsetup', 1); setupSheet.close(); }));
+      const s = setupSt, steps = stepsFor(s && s.brand), top = setupSheet.body.scrollTop;
+      setupSheet.body.replaceChildren(...[
+        B.h('div', { class: 'g-rows' },
+          B.h('div', { class: 'g-row flat' }, B.h('small', {}, 'So a challenge alert can ring this phone, even locked or asleep.')),
+          ...checkRows(s, draw),
+          B.h('div', { class: 'g-row flat' }, B.h('small', {}, 'Your phone also has its own switches. Check each once:')),
+          ...steps.map(([key, title, sub, method]) => B.h('button', { class: 'g-row', type: 'button', 'data-act': 'setup-' + key, onclick: () => openPhone(method) }, B.h('b', {}, title + ' — Open'), B.h('small', {}, sub)))),
+        wide('Test challenge alert', 'setup-test', async () => { if (await testAlert()) toast('Test alert on its way.'); else draw(); }),
+        s && s.alarmMax > 0 ? wide('Test on lock screen (10 s)', 'setup-locktest', async () => { try { await nat('testLater', { seconds: 10 }); toast('Lock the phone now. It rings in 10 seconds.'); } catch (e) { toast('Could not start the test.'); } }) : null,
+        wide(allGood(s) ? 'Done' : 'Later', 'setup-done', () => { MC.LS.set(SEEN, 1); setupSheet.close(); }),
+      ].filter(Boolean));
+      setupSheet.body.scrollTop = top;
     }
     draw();
   }
-  /** Once, after the first unlock inside the app: offer the setup if something is missing. */
+  /** Game Settings > "Test challenge alert": the checklist on screen, and the test on its way. */
+  async function openTest() { await openSetup(); if (await testAlert()) toast('Test alert on its way.'); }
+  /** Once, after signing in inside the app: offer the setup if something is missing. (A new key: asked again after the 7.2.1 update.) */
+  const SEEN = 'mychat.ringsetup2';
   let offered = false;
   async function offerSetupOnce() {
-    if (!isNative || offered || MC.LS.get('mychat.ringsetup', 0)) return;
+    if (!isNative || offered || MC.LS.get(SEEN, 0)) return;
     offered = true;
-    const s = await readSetup(); if (!s || allGood(s)) { MC.LS.set('mychat.ringsetup', 1); return; }
+    const s = await readSetup(); if (!s || allGood(s)) { MC.LS.set(SEEN, 1); return; }
     const calm = () => MC.stealth && MC.stealth.state() === 'decoy' && !(window.BS && window.BS.play && window.BS.play.active());      // never over a game
     setTimeout(() => { if (calm()) openSetup(); else offered = false; }, 1500);
   }
 
-  // ================= Settings rows =================
+  // ================= Settings rows (inside the chat) =================
   function settingsRows(btn) {
-    return [
+    const rows = [
       h('div', { class: 'set-sec' }, 'Challenge alerts'),
-      h('div', { class: 'muted small pad' }, 'The button in the chat header sends a loud challenge alert to the other phone, even when it is asleep. Max one every 30 seconds. Permissions are set up from the game screen: Me, Settings, Challenge alerts.'),
-      btn('meteor', 'Test challenge alert', 'Sends an alert to this account’s own devices to check everything works', async () => { try { await ring(true); u.toast('Test alert sent'); } catch (e) { /* toast shown */ } }),
+      h('div', { class: 'muted small pad' }, 'The button in the chat header sends a loud challenge alert to the other phone, even when it is asleep. Max one every 30 seconds. All setup steps are on the game screen: Settings, Challenge alerts.'),
+      btn('meteor', 'Test challenge alert', 'Sends an alert to this account’s own devices to check everything works', async () => { if (await testAlert()) u.toast('Test alert sent'); }),
     ];
+    if (isNative) {
+      const box = h('div', { class: 'rchk-list' });
+      const fill = async () => { const s = await readSetup(); box.replaceChildren(...checkRows(s, fill)); };
+      rows.push(box); fill();
+    }
+    return rows;
   }
   // Notifications switch inside the app = the native permission + the quiet "new star" alert (FCM)
   const star = {
@@ -237,5 +291,5 @@
     const d = e.data || {}; if (d.t === 'ring-open' && d.id && /^[a-f0-9]{32}$/.test(d.ack || '') && Date.now() - (d.ts || 0) < RING_MS) show({ id: d.id, ack: d.ack });
   });
 
-  MC.ring = { isNative, ring, show, dismiss, later: () => { if (cur) { decline(); return true; } return false; }, openSetup, offerSetupOnce, settingsRows, star, register, token: () => fcmToken, address, forgetDevice, setStatus, _state: () => ({ cur, coolLeft, tone: !!tone }) };
+  MC.ring = { isNative, ring, show, dismiss, later: () => { if (cur) { decline(); return true; } return false; }, openSetup, openTest, offerSetupOnce, settingsRows, star, register, token: () => fcmToken, address, forgetDevice, setStatus, _state: () => ({ cur, coolLeft, tone: !!tone }) };
 })();

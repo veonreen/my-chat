@@ -22,13 +22,14 @@ final class Notif {
         if (Build.VERSION.SDK_INT < 26) return;
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         if (nm == null) return;
-        try { nm.deleteNotificationChannel(Cfg.CH_OLD_RING); } catch (Exception ignored) { /* ignore */ }
+        for (String old : Cfg.CH_OLD_RING) { try { nm.deleteNotificationChannel(old); } catch (Exception ignored) { /* ignore */ } }
         NotificationChannel ring = new NotificationChannel(Cfg.CH_RING, "Challenge alerts", NotificationManager.IMPORTANCE_HIGH);
         ring.setDescription("Daily challenge alerts");
         ring.setSound(null, null);                 // the alert service plays the chime itself (alarm volume)
         ring.enableVibration(false);               // ...and vibrates itself
         ring.setLockscreenVisibility(android.app.Notification.VISIBILITY_PUBLIC);
         ring.setShowBadge(false);
+        ring.setBypassDnd(true);                   // counts only if the owner gave "Do Not Disturb access" (alarms pass DND anyway by default)
         nm.createNotificationChannel(ring);
         NotificationChannel star = new NotificationChannel(Cfg.CH_STAR, "New levels", NotificationManager.IMPORTANCE_DEFAULT);
         star.setDescription("A quiet alert when a new level is unlocked");

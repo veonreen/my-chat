@@ -320,6 +320,7 @@
   }
   async function testAlert() {
     if (!signedIn()) { U.openSignIn('Sign in to test alerts.'); return; }
+    if (MC().ring.isNative) { MC().ring.openTest(); return; }              // the phone's status checklist, then the test
     try { await MC().ring.ring(true); BS.toast('Test alert on its way.'); } catch (e) { BS.toast('Could not send the test.'); }
   }
   function logOut() {

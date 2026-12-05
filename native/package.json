@@ -1,6 +1,6 @@
 {
   "name": "galaxy-relax-android",
-  "version": "7.2.0",
+  "version": "7.2.1",
   "private": true,
   "description": "Android shell (Capacitor) for Galaxy Relax. Loads the live web app.",
   "scripts": {

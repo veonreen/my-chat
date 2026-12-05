@@ -10,6 +10,7 @@ import android.content.IntentFilter;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.media.AudioManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
@@ -33,15 +34,16 @@ public class RingActivity extends Activity {
     private boolean handled = false;
 
     private final BroadcastReceiver ended = new BroadcastReceiver() {
-        @Override public void onReceive(Context c, Intent i) { finishAndRemoveTask(); }
+        // after Play / Later this screen closes itself: closing it here would cancel "unlock, then open the app"
+        @Override public void onReceive(Context c, Intent i) { if (!handled) finishAndRemoveTask(); }
     };
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true); }
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
-            | WindowManager.LayoutParams.FLAG_ALLOW_LOCK_WHILE_SCREEN_ON
-            | (Build.VERSION.SDK_INT < 27 ? (WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON | WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD) : 0));
+            | (Build.VERSION.SDK_INT < 27 ? (WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON) : 0));
+        setVolumeControlStream(AudioManager.STREAM_ALARM);
         Intent in = getIntent();
         id = str(in.getStringExtra(Cfg.EXTRA_ID)); ack = str(in.getStringExtra(Cfg.EXTRA_ACK));
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(ended, new IntentFilter(Cfg.ACT_ENDED), Context.RECEIVER_NOT_EXPORTED);
@@ -55,7 +57,9 @@ public class RingActivity extends Activity {
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        if (Cfg.ACT_ANSWER.equals(intent.getAction())) { id = str(intent.getStringExtra(Cfg.EXTRA_ID)); ack = str(intent.getStringExtra(Cfg.EXTRA_ACK)); answer(); }
+        id = str(intent.getStringExtra(Cfg.EXTRA_ID)); ack = str(intent.getStringExtra(Cfg.EXTRA_ACK));
+        if (Cfg.ACT_ANSWER.equals(intent.getAction())) answer();
+        else if (handled && RingService.isRinging()) { handled = false; buildUi(); }      // a new alert while this screen was still waiting
     }
 
     @Override protected void onDestroy() { try { unregisterReceiver(ended); } catch (Exception ignored) { /* ignore */ } super.onDestroy(); }
@@ -67,6 +71,7 @@ public class RingActivity extends Activity {
     // ---------- actions ----------
     private void answer() {
         if (handled) return; handled = true;
+        takeCurrent();
         RingService.reply(this, id, ack, "answered");
         NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm != null) nm.cancel(Cfg.NOTIF_RING);
@@ -78,12 +83,21 @@ public class RingActivity extends Activity {
                 @Override public void onDismissError() { openApp(); }
             });
         } else {
+            // the lock screen is only asked away now, after "Play" (never just because the alert is showing)
+            if (Build.VERSION.SDK_INT < 26) getWindow().addFlags(WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD);
             openApp();
         }
     }
 
+    /** A newer alert may have replaced the one this screen was opened for. */
+    private void takeCurrent() {
+        String[] now = RingService.current();
+        if (now != null) { id = now[0]; ack = now[1]; }
+    }
+
     private void decline() {
         if (handled) return; handled = true;
+        takeCurrent();
         RingService.reply(this, id, ack, "declined");
         NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm != null) nm.cancel(Cfg.NOTIF_RING);

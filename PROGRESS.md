@@ -1,3 +1,17 @@
+# PROGRESS (resume file) - BrainSkillz v7.2.1 (branch brainskillz-v721, from main)
+
+## v7.2.1 task: fix the Android wake-up alert (started 2026-12-04)
+- [x] Louder: ALARM stream (USAGE_ALARM + SONIFICATION), alarm volume starts at the phone's level (min 30 %), 2 s steps to 100 % at 20 s, player gain 0.3 -> 1.0; owner's volume restored (Later/Play/timeout; app killed: exact-alarm watchdog; force-stop: next app start). Tone res/raw/forget_me_not_alert.ogg = 7.6 LU louder, true peak -1.7 dBFS (tools/make-alert-tone.cjs)
+- [x] Full screen: new channel challenge_alerts_v2 (old challenge_v1 / sky_v1 deleted), alert screen over the lock; direct launch when the app is open or "pop-up over other apps" is allowed (optional); optional DND access
+- [x] Status checklist (game Settings > Challenge alerts / Test challenge alert, and chat Settings), Fix buttons, realme/OnePlus steps, "Test on lock screen (10 s)"
+- [x] Fixed a bug that 7.2.0 has too (seen on the emulator): Play on the lock screen, unlock, and the app did not open
+- [x] Tests: RampPlanTest 3/3; bs7.cjs 143/143; tools/android-test/alert.cjs on an Android 16 emulator: 40 pass, 4 fail. The 4 come from the test script (banner prints "PLAY", script looked for "Play"; the still-ringing alert then spoiled the next timeout check; that timeout check passed in the run before). Script corrected but NOT re-run: the emulator was stopped for low PC memory
+- [ ] Not verified anywhere: "Play" button on the banner (phone in use) on the 7.2.1 APK; realme/OnePlus screens; real Google push; real loudness
+- Server unchanged: no server deploy. APK release/BrainSkillz-7.2.1.apk (7210 / 7.2.1, signer 0b5afc5e...)
+- Test emulator (installed 2026-12-04): D:\Android\emulator, system image android-36 default, AVD D:\Android\avd\bs36
+
+---
+
 # PROGRESS (resume file) - BrainSkillz v7.2.0 (branch brainskillz-v72, from main)
 
 Updated after every step. If the session breaks: read this, continue at "NEXT".

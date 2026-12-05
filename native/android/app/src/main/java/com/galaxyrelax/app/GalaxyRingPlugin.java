@@ -8,6 +8,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.PowerManager;
@@ -88,11 +89,13 @@ public class GalaxyRingPlugin extends Plugin {
     // ---------- what is set up? ----------
     @PluginMethod public void checkSetup(PluginCall call) {
         Context c = ctx();
-        boolean notif = NotificationManagerCompat.from(c).areNotificationsEnabled();
+        Notif.ensureChannels(c);
+        boolean allowed = NotificationManagerCompat.from(c).areNotificationsEnabled(), notif = allowed;
         if (notif && Build.VERSION.SDK_INT >= 26) {
             NotificationManager nm = c.getSystemService(NotificationManager.class);
             NotificationChannel ch = nm != null ? nm.getNotificationChannel(Cfg.CH_RING) : null;
-            if (ch != null && ch.getImportance() == NotificationManager.IMPORTANCE_NONE) notif = false;
+            // below "high" Android never opens a full-screen alert
+            if (ch != null && ch.getImportance() < NotificationManager.IMPORTANCE_HIGH) notif = false;
         }
         boolean fullScreen = true;
         if (Build.VERSION.SDK_INT >= 34) {
@@ -104,6 +107,12 @@ public class GalaxyRingPlugin extends Plugin {
         JSObject o = new JSObject();
         o.put("notifications", notif); o.put("fullScreen", fullScreen); o.put("battery", battery);
         o.put("brand", brand()); o.put("sdk", Build.VERSION.SDK_INT);
+        o.put("allowed", allowed);
+        AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
+        if (am != null) { o.put("alarmVolume", am.getStreamVolume(AudioManager.STREAM_ALARM)); o.put("alarmMax", am.getStreamMaxVolume(AudioManager.STREAM_ALARM)); }
+        o.put("overlay", Settings.canDrawOverlays(c));
+        NotificationManager policy = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+        o.put("dnd", policy != null && policy.isNotificationPolicyAccessGranted());
         call.resolve(o);
     }
 
@@ -131,11 +140,39 @@ public class GalaxyRingPlugin extends Plugin {
         JSObject o = new JSObject(); o.put("granted", NotificationManagerCompat.from(ctx()).areNotificationsEnabled()); call.resolve(o);
     }
 
+    private Uri me() { return Uri.parse("package:" + ctx().getPackageName()); }
+
+    private Intent notificationSettings() { return new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx().getPackageName()); }
+
+    private Intent appInfo() { return new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, me()); }
+
+    /** Android 14+: the exact "full-screen notifications" switch of this app. */
     @PluginMethod public void openFullScreenSettings(PluginCall call) {
-        Intent i = Build.VERSION.SDK_INT >= 34
-            ? new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:" + ctx().getPackageName()))
-            : new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx().getPackageName());
-        go(call, i, true);
+        if (Build.VERSION.SDK_INT >= 34) goFirst(call, new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, me()), notificationSettings(), appInfo());
+        else goFirst(call, notificationSettings(), appInfo());
+    }
+
+    /** The "Challenge alerts" channel: its Lock screen / Banner switches live here. */
+    @PluginMethod public void openChannelSettings(PluginCall call) {
+        Notif.ensureChannels(ctx());
+        if (Build.VERSION.SDK_INT >= 26) goFirst(call, new Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, ctx().getPackageName()).putExtra(Settings.EXTRA_CHANNEL_ID, Cfg.CH_RING), notificationSettings(), appInfo());
+        else goFirst(call, appInfo());
+    }
+
+    @PluginMethod public void openOverlaySettings(PluginCall call) {
+        goFirst(call, new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, me()), new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION), appInfo());
+    }
+
+    @PluginMethod public void openDndSettings(PluginCall call) { goFirst(call, new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS), appInfo()); }
+
+    @PluginMethod public void openSoundSettings(PluginCall call) { goFirst(call, new Intent(Settings.ACTION_SOUND_SETTINGS), new Intent(Settings.ACTION_SETTINGS)); }
+
+    /** The alert of this phone alone, in a few seconds (time to lock it). */
+    @PluginMethod public void testLater(PluginCall call) {
+        Integer s = call.getInt("seconds", 10);
+        try { RingService.testLater(ctx(), s == null ? 10 : s); call.resolve(); }
+        catch (Exception e) { call.reject("not_available"); }
     }
 
     @PluginMethod public void requestBatteryExemption(PluginCall call) {
@@ -143,18 +180,17 @@ public class GalaxyRingPlugin extends Plugin {
         if (!go(call, i, false)) go(call, new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS), true);
     }
 
-    @PluginMethod public void openAppSettings(PluginCall call) {
-        go(call, new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx().getPackageName())), true);
-    }
+    @PluginMethod public void openAppSettings(PluginCall call) { goFirst(call, appInfo()); }
 
-    /** Brand "auto-start" / background screens have no public API: try the known ones, else the app's info page. */
+    /** Brand "auto-launch" screens have no public API: try the known ones, else the app's info page. */
     @PluginMethod public void openAutoStartSettings(PluginCall call) {
         String[][] known = {
-            {"com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity"},
+            {"com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity"},      // realme / OPPO / newer OnePlus
             {"com.coloros.safecenter", "com.coloros.safecenter.startupapp.StartupAppListActivity"},
-            {"com.oplus.battery", "com.oplus.powermanager.fuelgaue.PowerUsageModelActivity"},
+            {"com.oplus.safecenter", "com.oplus.safecenter.permission.startup.StartupAppListActivity"},
+            {"com.oplus.safecenter", "com.oplus.safecenter.startupapp.view.StartupAppListActivity"},
             {"com.oppo.safe", "com.oppo.safe.permission.startup.StartupAppListActivity"},
-            {"com.oneplus.security", "com.oneplus.security.chainlaunch.view.ChainLaunchAppListActivity"},
+            {"com.oneplus.security", "com.oneplus.security.chainlaunch.view.ChainLaunchAppListActivity"},          // older OnePlus
             {"com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"},
             {"com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity"},
             {"com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"},
@@ -162,14 +198,22 @@ public class GalaxyRingPlugin extends Plugin {
         };
         for (String[] k : known) {
             try {
-                Intent i = new Intent().setComponent(new ComponentName(k[0], k[1])).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                if (i.resolveActivity(ctx().getPackageManager()) == null) continue;
-                ctx().startActivity(i);
+                // just try: asking first (resolveActivity) says "no" for other apps' screens on Android 11+
+                ctx().startActivity(new Intent().setComponent(new ComponentName(k[0], k[1])).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                 JSObject o = new JSObject(); o.put("opened", "brand"); call.resolve(o);
                 return;
-            } catch (Exception ignored) { /* try the next one */ }
+            } catch (Exception ignored) { /* not on this phone: try the next one */ }
         }
-        go(call, new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx().getPackageName())), true);
+        goFirst(call, appInfo());
+    }
+
+    /** Opens the first of these screens that this phone has. */
+    private void goFirst(PluginCall call, Intent... choices) {
+        for (Intent i : choices) {
+            try { ctx().startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); call.resolve(); return; }
+            catch (Exception ignored) { /* try the next one */ }
+        }
+        call.reject("not_available");
     }
 
     private boolean go(PluginCall call, Intent i, boolean resolve) {

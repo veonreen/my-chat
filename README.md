@@ -11,6 +11,13 @@ Messages, photos, files aur profile **aapke browser me hi encrypt** hote hain. S
 
 ---
 
+## ⏰ v7.2.1 (Android wake-up alert)
+
+- **Zyada tez:** tone **ALARM volume** par bajta hai (silent mode me bhi). Phone ke alarm volume se shuru (kam se kam 30%), har 2 sec ek step upar, **20 sec par 100%**; khatam hone par aapka purana volume **wapas** (app beech me band ho jaye tab bhi). Tone ka naya louder version: `tools/make-alert-tone.cjs`.
+- **Full screen:** lock / screen off par poori screen. Phone **use karte waqt** Android sirf banner dikhata hai, jab tak app khula na ho ya aap **"Pop-up over other apps"** allow na karo.
+- **Setup + checklist:** Settings → **Challenge alerts** / **Test challenge alert**: Notifications, Full-screen, Battery, Alarm volume (✓/✗ + **Fix**), realme/OnePlus ke steps, aur **Test on lock screen (10 s)**. Iske liye **APK 7.2.1** chahiye.
+- **Tests:** `gradlew :app:testReleaseUnitTest` (loudness plan), `tools/android-test/alert.cjs` (Android emulator par asli alert), `tools/ui-test/bs7.cjs`.
+
 ## 🆕 v7.2
 
 - **Back button (Android + browser):** ek screen peeche. Mini-game → level list → Home; Settings ke andar ki screen → Settings; khula popup pehle band. Home par pehli baar "Press back again to exit", 2 second me dobara = bahar. (Android me iske liye **naya APK 7.2.0** chahiye.)

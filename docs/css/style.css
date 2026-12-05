@@ -475,6 +475,20 @@ mark { background: var(--hl); color: inherit; border-radius: 3px; padding: 0 1px
 .st-top b { color: var(--gold-d); font-weight: 700; }
 .st-txt { white-space: pre-wrap; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .set-list { overflow-y: auto; flex: 1; padding-bottom: 14px; }
+/* alert status checklist (chat settings and the game's "Challenge alerts" box) */
+.rchk { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 22px; text-align: left; border-bottom: 1px solid rgba(127, 120, 105, .22); }
+.rchk-m { flex: none; width: 22px; text-align: center; font: 700 18px/1 system-ui, sans-serif; }
+.rchk[data-ok="1"] .rchk-m { color: #2e9d57; }
+.rchk[data-ok="0"] .rchk-m { color: #d9453a; }
+.rchk-t { flex: 1; min-width: 0; }
+.rchk-t b { display: block; font-size: 14.5px; }
+.rchk-t small { display: block; font-size: 12px; line-height: 1.35; opacity: .72; }
+.rchk-fix { flex: none; min-width: 58px; min-height: 44px; padding: 0 14px; border-radius: 8px; background: #ff7043; color: #fff; font-weight: 700; }
+#game .rchk { flex: none; padding: calc(7 * var(--u)) calc(11 * var(--u)); border-bottom: 1px solid #ddd; line-height: 1.2; }
+#game .rchk-t b { font-size: calc(20 * var(--u)); color: var(--txt); }
+#game .rchk-t small { font-size: calc(15.5 * var(--u)); color: var(--gry); opacity: 1; }
+#game .rchk-fix { min-width: calc(52 * var(--u)); padding: 0 calc(12 * var(--u)); background: #ff7043; color: #fff; border-radius: calc(4 * var(--u)); font-weight: 700; font-size: calc(17 * var(--u)); }
+
 .set-sec { padding: 20px 22px 6px; color: var(--gold-d); font: 600 11px var(--body); text-transform: uppercase; letter-spacing: .2em; }
 .set-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 10px 22px; }
 .set-row.col { display: block; }

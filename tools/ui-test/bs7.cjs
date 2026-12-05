@@ -22,7 +22,7 @@ const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
   let srv = startApi({});
   const web = http.createServer((q, s) => {
     let p = decodeURIComponent(q.url.split('?')[0]); if (p === '/') p = '/index.html';
-    if (p === '/js/config.js') { s.setHeader('Content-Type', 'text/javascript'); return s.end(`window.MYCHAT_API="http://127.0.0.1:${API_PORT}";window.MYCHAT_VERSION="7.2.0";`); }
+    if (p === '/js/config.js') { s.setHeader('Content-Type', 'text/javascript'); return s.end(`window.MYCHAT_API="http://127.0.0.1:${API_PORT}";window.MYCHAT_VERSION="7.2.1";`); }
     const f = path.join(ROOT, 'docs', p);
     if (!f.startsWith(path.join(ROOT, 'docs')) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { s.statusCode = 404; return s.end('nf'); }
     s.setHeader('Content-Type', MIME[path.extname(f)] || 'application/octet-stream'); s.setHeader('Service-Worker-Allowed', '/'); fs.createReadStream(f).pipe(s);
@@ -421,6 +421,8 @@ const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
       const K = 'zz-mock-keystore';
       document.hasFocus = () => true; window.__cov = []; window.__exits = 0;
       const ok = (v) => () => Promise.resolve(v || {});
+      window.__asked = [];
+      const note = (name, v) => (a) => { window.__asked.push(a && a.seconds ? name + ':' + a.seconds : name); return Promise.resolve(v || {}); };
       window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: {
         App: { addListener: (n, f) => { if (n === 'backButton') window.__appBack = f; return { remove() {} }; }, exitApp: () => { window.__exits++; return Promise.resolve(); } },
         GalaxyRing: {
@@ -428,8 +430,12 @@ const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
           getToken: ok({ token: 'mock-fcm-address-0123456789abcdef' }),
           secureSet: (o) => { localStorage.setItem(K, o.value); return Promise.resolve(); }, secureGet: () => Promise.resolve({ value: localStorage.getItem(K) || '' }), secureClear: () => { localStorage.removeItem(K); return Promise.resolve(); },
           forget: () => { sessionStorage.setItem('zz-forgot', '1'); localStorage.removeItem(K); return Promise.resolve(); },
-          checkSetup: ok({ notifications: false, fullScreen: true, battery: false, brand: 'realme', sdk: 34 }), getStarAlerts: ok({ on: true }), setStarAlerts: ok(), requestNotifications: ok({ granted: true }),
-          openFullScreenSettings: ok(), requestBatteryExemption: ok(), openAutoStartSettings: ok(), openAppSettings: ok(), stopRing: ok(), addListener: () => ({ remove() {} }),
+          // what the phone reports (a test changes it through localStorage 'zz-phone'), and a note of every phone screen asked for
+          checkSetup: () => Promise.resolve(Object.assign({ notifications: false, allowed: false, fullScreen: true, battery: false, brand: 'realme', sdk: 34, alarmVolume: 1, alarmMax: 10, overlay: false, dnd: false }, JSON.parse(localStorage.getItem('zz-phone') || '{}'))),
+          getStarAlerts: ok({ on: true }), setStarAlerts: ok(), requestNotifications: note('requestNotifications', { granted: false }),
+          openFullScreenSettings: note('openFullScreenSettings'), requestBatteryExemption: note('requestBatteryExemption'), openAutoStartSettings: note('openAutoStartSettings'), openAppSettings: note('openAppSettings'),
+          openChannelSettings: note('openChannelSettings'), openOverlaySettings: note('openOverlaySettings'), openDndSettings: note('openDndSettings'), openSoundSettings: note('openSoundSettings'), testLater: note('testLater'),
+          stopRing: ok(), addListener: () => ({ remove() {} }),
         } } };
     };
     const V = await phone('V'); const v1 = V.p; await v1.evaluateOnNewDocument(NATIVE);
@@ -450,6 +456,40 @@ const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
     t('Android Back closes it', x.n === 0 && x.exits === 0, x);
     await v1.tap('[data-act=settings]'); await sleep(350); await click(v1, '[data-act=alerts]'); await sleep(500);
     t('Android: Settings > Challenge alerts opens the setup', (await top()).top === 'Challenge alerts');
+    // ---------- the status checklist ----------
+    const list = (sel) => v1.evaluate((sel) => [...document.querySelectorAll(sel + ' .rchk')].map((r) => ({ k: r.dataset.check, ok: r.dataset.ok, mark: r.querySelector('.rchk-m')?.textContent, label: r.querySelector('b')?.textContent, fix: !!r.querySelector('.rchk-fix') })), sel);
+    const asked = async (fn) => { await v1.evaluate(() => { window.__asked.length = 0; }); await fn(); await sleep(450); return v1.evaluate(() => window.__asked.slice()); };
+    const BOX = '.g-dim.on:not(.under)';
+    let rows = await list(BOX);
+    const row = (k) => rows.find((r) => r.k === k) || {};
+    t('Checklist: notifications, full-screen, battery and alarm volume are listed', ['notif', 'full', 'battery', 'volume'].every((k) => row(k).k), rows);
+    t('Checklist: ✓ rows have no button, ✗ rows have "Fix"', rows.every((r) => (r.ok === '1' ? r.mark === '✓' && !r.fix : r.mark === '✗' && r.fix)), rows);
+    t('Checklist: full-screen ✓, notifications ✗, battery ✗', row('full').ok === '1' && row('notif').ok === '0' && row('battery').ok === '0', rows);
+    t('Checklist: the alarm volume level is shown (10% here, so ✗)', row('volume').label === 'Alarm volume: 10%' && row('volume').ok === '0', row('volume'));
+    await v1.screenshot({ path: path.join(OUT, 'v-alert-checklist.png') });
+    for (const [key, want] of [['notif', 'requestNotifications,openAppSettings'], ['battery', 'requestBatteryExemption'], ['volume', 'openSoundSettings'], ['overlay', 'openOverlaySettings'], ['dnd', 'openDndSettings']]) {
+      const got = await asked(() => click(v1, BOX + ' [data-act=fix-' + key + ']'));
+      t('Fix (' + key + ') asks the phone for ' + want, got.join() === want, got);
+    }
+    for (const [key, want] of [['auto', 'openAutoStartSettings'], ['batt', 'openAppSettings'], ['lock', 'openChannelSettings']]) {
+      const got = await asked(() => click(v1, BOX + ' [data-act=setup-' + key + ']'));
+      t('realme step "' + key + '" opens ' + want, got.join() === want, got);
+    }
+    t('Lock-screen test: asks the app to ring in 10 seconds', (await asked(() => click(v1, BOX + ' [data-act=setup-locktest]'))).join() === 'testLater:10');
+    await v1.evaluate(() => localStorage.setItem('zz-phone', JSON.stringify({ fullScreen: false, notifications: true, allowed: true, battery: true, alarmVolume: 8 })));
+    const ringsBefore = sql((d) => d.prepare('SELECT COUNT(*) c FROM rings').get().c);
+    let got = await asked(() => click(v1, BOX + ' [data-act=setup-test]'));
+    t('Test with full-screen not allowed: opens that exact settings page first, sends nothing', got.join() === 'openFullScreenSettings' && sql((d) => d.prepare('SELECT COUNT(*) c FROM rings').get().c) === ringsBefore, got);
+    rows = await list(BOX);
+    t('Checklist redraws: full-screen ✗ with Fix, the rest ✓', row('full').ok === '0' && row('full').fix && row('notif').ok === '1' && row('battery').ok === '1' && row('volume').ok === '1' && row('volume').label === 'Alarm volume: 80%', rows);
+    t('Fix (full) opens the full-screen page', (await asked(() => click(v1, BOX + ' [data-act=fix-full]'))).join() === 'openFullScreenSettings');
+    await v1.evaluate(() => localStorage.setItem('zz-phone', JSON.stringify({ fullScreen: true, notifications: false, allowed: true, battery: true })));
+    await v1.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await sleep(450);
+    t('Alerts allowed but the channel turned down: Fix opens the channel page', (await asked(() => click(v1, BOX + ' [data-act=fix-notif]'))).join() === 'openChannelSettings');
+    x = await hw(); t('...Back returns to Settings', x.top === 'Settings', x);
+    const r0 = sql((d) => d.prepare('SELECT COUNT(*) c FROM rings').get().c);
+    await sleep(1700); await click(v1, BOX + ' [data-act=test-alert]'); await sleep(1500);
+    t('Settings > Test challenge alert: the checklist comes up and the test is sent', (await top()).top === 'Challenge alerts' && (await list(BOX)).length >= 4 && sql((d) => d.prepare('SELECT COUNT(*) c FROM rings').get().c) === r0 + 1);
     x = await hw(); t('...Back returns to Settings', x.top === 'Settings', x);
     x = await hw(); t('...and Back again to Home', x.n === 0 && x.screen === 'home', x);
     await v1.evaluate(() => { BS.store.set((s) => { s.intro = { fail: 1, stars: 1 }; }); BS.ui.show('levels', 1); BS.play.startLevel(1); return true; }); await sleep(450); await click(v1, '.g-card-screen'); await sleep(600);
@@ -466,6 +506,10 @@ const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
     t('Android Back in the chat: gone at once, mid-game, app not closed', x.st === 'decoy' && x.exits === 1 && await v1.evaluate(() => !document.getElementById('app') && BS.test.peek()?.kind === 'cover'), x);
     x = await hw(); t('Android Back again: level list', !x.play && x.screen === 'levels' && x.exits === 1, x);
     await redeem(v1, CODE); await chat(v1); await sleep(700);
+    await v1.evaluate(() => { MC.ui.openSettings(); }); await sleep(700);
+    const inChat = await list('.set-list');
+    t('Chat settings: the same checklist sits under "Test challenge alert"', inChat.length >= 4 && ['notif', 'full', 'battery'].every((k) => inChat.some((r) => r.k === k)), inChat);
+    await v1.screenshot({ path: path.join(OUT, 'v-chat-checklist.png') });
     await v1.evaluate(() => { window.__cov.length = 0; window.__gxAway(); window.__gxBack(); }); await sleep(600);
     const cv = await v1.evaluate(() => ({ cov: window.__cov, mid: BS.test.peek()?.kind === 'cover', app: !!document.getElementById('app') }));
     t('Android: leave the app from the chat and return: mid-game; the cover only lifts without the chat', cv.mid && !cv.app && cv.cov.length >= 1 && cv.cov.every((c) => !c.app && c.rows === 0), cv);

@@ -12,7 +12,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
   const web = http.createServer((q, s) => {
     let u = decodeURIComponent(q.url.split('?')[0]); if (u === '/') u = '/index.html';
-    if (u === '/js/config.js') { s.setHeader('Content-Type', 'text/javascript'); return s.end('window.MYCHAT_API="http://127.0.0.1:1";window.MYCHAT_VERSION="7.2.0";'); }
+    if (u === '/js/config.js') { s.setHeader('Content-Type', 'text/javascript'); return s.end('window.MYCHAT_API="http://127.0.0.1:1";window.MYCHAT_VERSION="7.2.1";'); }
     const f = path.join(ROOT, 'docs', u);
     if (!f.startsWith(path.join(ROOT, 'docs')) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { s.statusCode = 404; return s.end('nf'); }
     s.setHeader('Content-Type', MIME[path.extname(f)] || 'application/octet-stream'); fs.createReadStream(f).pipe(s);
